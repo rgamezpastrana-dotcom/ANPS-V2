@@ -10,10 +10,13 @@ import {
   formatDms,
   formatHectares,
 } from '../types/anp';
+import { BASEMAP_SPECS } from '../config/basemaps';
+import { loadFullAnpGeoJson } from './spatialIndex';
 import litePolygonsRaw from '../data/anpPolygonsLite.json';
 import mexicoStatesRaw from '../data/mexicoStatesOutline.json';
 
 export type PageFormatId = 'letter' | 'a4' | 'a3';
+export type PageOrientation = 'portrait' | 'landscape';
 export type RasterDpi = 96 | 150 | 300;
 export type ExportBasemapMode = 'active' | 'white';
 
@@ -41,6 +44,7 @@ export interface DocumentExportOptions {
   basemap: BasemapType;
   loadedGeoJson: unknown | null;
   pageFormat?: PageFormatId;
+  orientation?: PageOrientation;
   dpi?: RasterDpi;
   basemapMode?: ExportBasemapMode;
   includeDetailMap?: boolean;
@@ -59,6 +63,7 @@ export interface GeneratedDocumentResult {
   basemapAttribution: string;
   mapWarning: string | null;
   pageFormat: PageFormatId;
+  orientation: PageOrientation;
   dpi: RasterDpi;
 }
 
@@ -277,8 +282,9 @@ function extractPolygons(loadedGeoJson: unknown, idAnp: string): number[][][][] 
 }
 
 /**
- * Fetches full-resolution CONABIO geometry with a strict timeout and automatic
- * fallback to bundled verified CONABIO polygons (ensuring GitHub Pages compatibility).
+ * Loads full-resolution original CONABIO geometry (preserving all multipolygons and
+ * interior holes) from static public/data/anp-full/ via import.meta.env.BASE_URL,
+ * with automatic fallback to bundled overview polygons (100% GitHub Pages compatible).
  */
 async function resolveAnpGeometry(
   idAnp: string,
@@ -290,31 +296,15 @@ async function resolveAnpGeometry(
     if (polys.length > 0) return polys;
   }
 
-  const controller = new AbortController();
-  const timeout = globalThis.setTimeout(() => controller.abort(), 4000);
-  const onOuterAbort = () => controller.abort();
-  signal?.addEventListener('abort', onOuterAbort, { once: true });
-
+  throwIfAborted(signal);
   try {
-    const res = await fetch(`/api/conabio/geometry/${encodeURIComponent(idAnp)}`, {
-      signal: controller.signal,
-    });
-    if (res.ok) {
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const payload = (await res.json()) as { featureCollection?: unknown };
-        if (payload.featureCollection) {
-          const polys = extractPolygons(payload.featureCollection, idAnp);
-          if (polys.length > 0) return polys;
-        }
-      }
+    const fullFc = await loadFullAnpGeoJson(idAnp, signal);
+    if (fullFc) {
+      const polys = extractPolygons(fullFc, idAnp);
+      if (polys.length > 0) return polys;
     }
   } catch {
     throwIfAborted(signal);
-    // Expected on static hosting (GitHub Pages) or slow WFS — cleanly use bundled CONABIO polygons
-  } finally {
-    globalThis.clearTimeout(timeout);
-    signal?.removeEventListener('abort', onOuterAbort);
   }
 
   return extractPolygons(null, idAnp);
@@ -360,46 +350,36 @@ function loadCorsImageWithTimeout(
   });
 }
 
+function fillTileTemplate(template: string, z: number, x: number, y: number): string {
+  return template
+    .replace('{z}', String(z))
+    .replace('{x}', String(x))
+    .replace('{y}', String(y));
+}
+
 /**
  * Returns direct browser-accessible, CORS-authorized (Access-Control-Allow-Origin: *)
- * tile URLs that work on both GitHub Pages and local dev without any private API keys.
+ * tile URLs from the open-source basemap catalog (zero API keys, GitHub Pages ready).
  */
 function buildCorsTileUrls(
   basemap: BasemapType,
   z: number,
   x: number,
   y: number
-): { urls: string[]; attribution: string } {
-  switch (basemap) {
-    case 'satellite':
-      return {
-        urls: [
-          `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
-        ],
-        attribution: 'Mapa base: Esri World Imagery (Satélite · CORS autorizado)',
-      };
-    case 'hybrid':
-      return {
-        urls: [
-          `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
-          `https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/${z}/${y}/${x}`,
-        ],
-        attribution: 'Mapa base: Esri World Imagery + Referencias (Híbrido · CORS autorizado)',
-      };
-    case 'roadmap':
-      return {
-        urls: [`https://a.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`],
-        attribution: 'Mapa base: CARTO Voyager / OpenStreetMap (CORS autorizado)',
-      };
-    case 'terrain':
-    default:
-      return {
-        urls: [
-          `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`,
-        ],
-        attribution: 'Mapa base: Esri World Topographic (Relieve · CORS autorizado)',
-      };
-  }
+): { urls: string[]; fallbackUrl: string | null; maxZoom: number; attribution: string } {
+  const spec = BASEMAP_SPECS[basemap] ?? BASEMAP_SPECS.osm;
+  const maxZoom = spec.exportLayers.reduce(
+    (acc, l) => Math.min(acc, l.maxZoom),
+    16
+  );
+  return {
+    urls: spec.exportLayers.map((l) => fillTileTemplate(l.urlTemplate, z, x, y)),
+    fallbackUrl: spec.exportFallbackTemplate
+      ? fillTileTemplate(spec.exportFallbackTemplate, z, x, y)
+      : null,
+    maxZoom,
+    attribution: spec.shortAttribution,
+  };
 }
 
 /**
@@ -652,7 +632,7 @@ async function renderDetailMapComponent(params: {
     let mapWarning: string | null = null;
     let isDarkBasemap = false;
 
-    if (basemapMode === 'white') {
+    if (basemapMode === 'white' || basemap === 'none') {
       drawWhiteCartographicBackdrop(
         ctx,
         projectPoint,
@@ -663,9 +643,14 @@ async function renderDetailMapComponent(params: {
         canvasW,
         canvasH
       );
+      basemapAttribution = BASEMAP_SPECS.none.shortAttribution;
     } else {
-      // Draw CORS-authorized basemap tiles directly in the browser (works on GitHub Pages & AI Studio)
-      const tileZoom = dpi >= 150 ? Math.min(16, zoom + 1) : zoom;
+      // Draw CORS-authorized open-source basemap tiles directly in the browser (GitHub Pages ready)
+      const metaSample = buildCorsTileUrls(basemap, zoom, 0, 0);
+      const tileZoom = Math.min(
+        metaSample.maxZoom,
+        dpi >= 150 ? Math.min(16, zoom + 1) : zoom
+      );
       const tileScaleFactor = Math.pow(2, zoom - tileZoom) * pixelScale;
       const tilePx = 256 * tileScaleFactor;
 
@@ -698,9 +683,8 @@ async function renderDetailMapComponent(params: {
       ctx.fillStyle = isDarkBasemap ? '#0c2236' : '#e8eff5';
       ctx.fillRect(0, 0, canvasW, canvasH);
 
-      const sampleInfo = buildCorsTileUrls(basemap, tileZoom, 0, 0);
-      basemapAttribution = sampleInfo.attribution;
-      const layerCount = sampleInfo.urls.length;
+      basemapAttribution = metaSample.attribution;
+      const layerCount = metaSample.urls.length;
       let loadedTiles = 0;
 
       // Load tiles in bounded chunks of 8 to keep main thread fluid and responsive to cancellation
@@ -710,9 +694,14 @@ async function renderDetailMapComponent(params: {
           throwIfAborted(signal);
           const batch = jobs.slice(start, start + BATCH_SIZE);
           const imgs = await Promise.all(
-            batch.map((job) => {
-              const { urls } = buildCorsTileUrls(basemap, tileZoom, job.tx, job.ty);
-              return loadCorsImageWithTimeout(urls[layerIdx], 4500, signal);
+            batch.map(async (job) => {
+              const info = buildCorsTileUrls(basemap, tileZoom, job.tx, job.ty);
+              const primary = await loadCorsImageWithTimeout(info.urls[layerIdx], 4500, signal);
+              if (primary) return primary;
+              if (layerIdx === 0 && info.fallbackUrl) {
+                return loadCorsImageWithTimeout(info.fallbackUrl, 4500, signal);
+              }
+              return null;
             })
           );
           throwIfAborted(signal);
@@ -832,7 +821,7 @@ async function renderDetailMapComponent(params: {
       ctx.fillStyle = '#cbd5e1';
       ctx.font = `500 ${Math.round(10.5 * uiScale)}px monospace`;
       ctx.fillText(
-        `WGS 84 · Escala aprox. 1:${scaleDenom.toLocaleString('es-MX')} · ${dpi} DPI · ${CONABIO_METADATA.layerId}`,
+        `WGS 84 · Escala aprox. 1:${scaleDenom.toLocaleString('es-MX')} · ${CONABIO_METADATA.layerId}`,
         14 * uiScale,
         canvasH - stripH + 33 * uiScale
       );
@@ -1017,8 +1006,12 @@ async function renderMexicoLocatorComponent(params: {
     for (const poly of anpPolygons) {
       if (!poly[0] || poly[0].length < 3) continue;
       ctx.beginPath();
-      traceRing(poly[0]);
-      ctx.fill();
+      for (const ring of poly) {
+        if (ring.length >= 3) {
+          traceRing(ring);
+        }
+      }
+      ctx.fill('evenodd');
       ctx.stroke();
     }
     ctx.restore();
@@ -1115,7 +1108,7 @@ export async function generateAnpMapPng(params: {
   const slug = createSafeSlug(anp.nombre);
   return {
     blob: mapResult.blob,
-    filename: `Mapa_ANP_${anp.idAnp}_${slug}_${dpi}dpi.png`,
+    filename: `Mapa_ANP_${anp.idAnp}_${slug}.png`,
     scaleDenom: mapResult.scaleDenom,
     basemapAttribution: mapResult.basemapAttribution,
     mapWarning: mapResult.mapWarning,
@@ -1135,6 +1128,7 @@ export async function generateAnpTechnicalDocument(
     basemap,
     loadedGeoJson,
     pageFormat = 'letter',
+    orientation = 'portrait',
     dpi = 300,
     basemapMode = 'active',
     includeDetailMap = true,
@@ -1144,6 +1138,7 @@ export async function generateAnpTechnicalDocument(
   } = options;
 
   const spec = PAGE_FORMAT_SPECS[pageFormat];
+  const isLandscape = orientation === 'landscape';
   const cat = CATEGORY_META[anp.catManejo];
   const catR = parseInt(cat.color.slice(1, 3), 16);
   const catG = parseInt(cat.color.slice(3, 5), 16);
@@ -1153,14 +1148,19 @@ export async function generateAnpTechnicalDocument(
   const polygons = await resolveAnpGeometry(anp.idAnp, loadedGeoJson, signal);
   await yieldToMainThread(signal);
 
-  // Page layout proportions scaled cleanly for Letter, A4, and A3
-  const PAGE_W = spec.widthMm;
-  const PAGE_H = spec.heightMm;
-  const scaleFactor = PAGE_W / 215.9;
-  const MARGIN = Math.round(13.5 * scaleFactor * 10) / 10;
+  // Page layout dimensions scaled cleanly for Carta, A4, A3 in Portrait or Landscape
+  const PAGE_W = isLandscape ? spec.heightMm : spec.widthMm;
+  const PAGE_H = isLandscape ? spec.widthMm : spec.heightMm;
+  const scaleFactor = isLandscape ? PAGE_H / 215.9 : PAGE_W / 215.9;
+  const MARGIN = Math.round((isLandscape ? 11.5 : 13.5) * scaleFactor * 10) / 10;
   const CONTENT_W = PAGE_W - MARGIN * 2;
-  const MAP_W = Math.round(CONTENT_W * 0.565 * 10) / 10;
-  const MAP_H = Math.round(MAP_W * 0.703 * 10) / 10;
+
+  const MAP_W = isLandscape
+    ? Math.round(CONTENT_W * 0.495 * 10) / 10
+    : Math.round(CONTENT_W * 0.565 * 10) / 10;
+  const MAP_H = isLandscape
+    ? Math.round(MAP_W * 0.66 * 10) / 10
+    : Math.round(MAP_W * 0.703 * 10) / 10;
 
   let detailMap: Awaited<ReturnType<typeof renderDetailMapComponent>> | null = null;
   let mapWarning: string | null = null;
@@ -1170,9 +1170,9 @@ export async function generateAnpTechnicalDocument(
     onProgress?.({
       percent: 25,
       stage:
-        basemapMode === 'white'
-          ? `Generando poligonal sobre fondo blanco (${dpi} DPI)...`
-          : `Descargando teselas autorizadas y componiendo mapa (${dpi} DPI)...`,
+        basemapMode === 'white' || basemap === 'none'
+          ? 'Generando poligonal oficial sobre fondo blanco...'
+          : 'Descargando teselas autorizadas y componiendo mapa...',
     });
     try {
       detailMap = await renderDetailMapComponent({
@@ -1220,358 +1220,503 @@ export async function generateAnpTechnicalDocument(
   await yieldToMainThread(signal);
 
   const doc = new jsPDF({
-    orientation: 'portrait',
+    orientation,
     unit: 'mm',
     format: spec.jsPdfFormat,
     compress: true,
   });
 
   // --- 1. HEADER BAND (vector text at infinite resolution) ---
-  const HEADER_H = 23.5 * scaleFactor;
+  const HEADER_H = (isLandscape ? 20.5 : 23.5) * scaleFactor;
   doc.setFillColor(15, 23, 42);
   doc.rect(0, 0, PAGE_W, HEADER_H, 'F');
   doc.setFillColor(catR, catG, catB);
-  doc.rect(0, HEADER_H, PAGE_W, 1.4, 'F');
+  doc.rect(0, HEADER_H, PAGE_W, 1.3, 'F');
 
   doc.setTextColor(203, 213, 225);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.2 * scaleFactor);
+  doc.setFontSize((isLandscape ? 6.8 : 7.2) * scaleFactor);
   doc.text(
     `${INSTITUTIONAL_TITLE} · FICHA TÉCNICA Y MAPA DE UBICACIÓN`,
     MARGIN,
-    8.2 * scaleFactor
+    (isLandscape ? 6.8 : 8.2) * scaleFactor
   );
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13.5 * scaleFactor);
+  doc.setFontSize((isLandscape ? 12.6 : 13.5) * scaleFactor);
   const titleLines = doc.splitTextToSize(anp.nombre, CONTENT_W - 44 * scaleFactor);
-  doc.text(titleLines[0], MARGIN, 15.2 * scaleFactor);
+  doc.text(titleLines[0], MARGIN, (isLandscape ? 13.2 : 15.2) * scaleFactor);
 
   doc.setTextColor(226, 232, 240);
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8.2 * scaleFactor);
+  doc.setFontSize((isLandscape ? 7.6 : 8.2) * scaleFactor);
   doc.text(
     `${cat.label} (${cat.code}) · ${cat.lgeepaRef} · ${anp.estados}`,
     MARGIN,
-    20.6 * scaleFactor
+    (isLandscape ? 18.0 : 20.6) * scaleFactor
   );
 
   doc.setTextColor(255, 255, 255);
   doc.setFont('courier', 'bold');
-  doc.setFontSize(9.8 * scaleFactor);
-  doc.text(anp.idAnp, PAGE_W - MARGIN, 15.2 * scaleFactor, { align: 'right' });
+  doc.setFontSize(9.6 * scaleFactor);
+  doc.text(anp.idAnp, PAGE_W - MARGIN, (isLandscape ? 13.2 : 15.2) * scaleFactor, {
+    align: 'right',
+  });
 
   doc.setTextColor(148, 163, 184);
   doc.setFont('courier', 'normal');
   doc.setFontSize(7 * scaleFactor);
-  doc.text(`${dpi} DPI · WGS 84`, PAGE_W - MARGIN, 20.6 * scaleFactor, { align: 'right' });
-
-  // --- 2. CARTOGRAPHIC SECTION ---
-  let y = HEADER_H + 6.5 * scaleFactor;
-  const MAP_X = MARGIN + 5.2 * scaleFactor;
-  const MAP_Y = y + 4.2 * scaleFactor;
-
-  if (detailMap) {
-    doc.addImage(detailMap.dataUrl, 'PNG', MAP_X, MAP_Y, MAP_W, MAP_H, undefined, 'FAST');
-    doc.setDrawColor(100, 116, 139);
-    doc.setLineWidth(0.25);
-    doc.rect(MAP_X, MAP_Y, MAP_W, MAP_H);
-
-    // Exterior WGS 84 coordinate ticks
-    doc.setFont('courier', 'normal');
-    doc.setFontSize(6 * scaleFactor);
-    doc.setTextColor(71, 85, 105);
-    for (const frac of [0.15, 0.5, 0.85]) {
-      const tx = MAP_X + MAP_W * frac;
-      const lngVal = detailMap.mapWest + (detailMap.mapEast - detailMap.mapWest) * frac;
-      doc.line(tx, MAP_Y - 1.1, tx, MAP_Y);
-      doc.line(tx, MAP_Y + MAP_H, tx, MAP_Y + MAP_H + 1.1);
-      doc.text(`${lngVal.toFixed(2)}°`, tx, MAP_Y - 1.7, { align: 'center' });
-      doc.text(`${lngVal.toFixed(2)}°`, tx, MAP_Y + MAP_H + 3.2, { align: 'center' });
-    }
-    for (const frac of [0.18, 0.5, 0.82]) {
-      const ty = MAP_Y + MAP_H * frac;
-      const latVal = detailMap.mapNorth - (detailMap.mapNorth - detailMap.mapSouth) * frac;
-      doc.line(MAP_X - 1.1, ty, MAP_X, ty);
-      doc.text(`${latVal.toFixed(2)}°`, MAP_X - 1.5, ty + 0.8, { align: 'right' });
-    }
-  } else {
-    doc.setFillColor(248, 250, 252);
-    doc.setDrawColor(203, 213, 225);
-    doc.setLineWidth(0.25);
-    doc.rect(MAP_X, MAP_Y, MAP_W, MAP_H, 'FD');
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8 * scaleFactor);
-    doc.setTextColor(100, 116, 139);
-    doc.text(
-      includeDetailMap
-        ? 'Mapa detallado omitido por restricción de red.'
-        : 'Mapa detallado desactivado por el usuario.',
-      MAP_X + MAP_W / 2,
-      MAP_Y + MAP_H / 2,
-      { align: 'center' }
-    );
-  }
-
-  // Right Column: Mexico Macro-Locator + Symbology & Parameters
-  const RIGHT_X = MAP_X + MAP_W + 4.2 * scaleFactor;
-  const RIGHT_W = PAGE_W - MARGIN - RIGHT_X;
-  const LOC_H = Math.round(MAP_H * 0.615 * 10) / 10;
-
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.25);
-  doc.rect(RIGHT_X, MAP_Y, RIGHT_W, LOC_H, 'FD');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.6 * scaleFactor);
-  doc.setTextColor(15, 23, 42);
-  doc.text('UBICACIÓN EN MÉXICO', RIGHT_X + 2.4, MAP_Y + 3.8 * scaleFactor);
-
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(5.3 * scaleFactor);
-  doc.setTextColor(100, 116, 139);
-  doc.text('INEGI · CONABIO', RIGHT_X + RIGHT_W - 2.4, MAP_Y + 3.8 * scaleFactor, {
+  doc.text('WGS 84 · EPSG:4326', PAGE_W - MARGIN, (isLandscape ? 18.0 : 20.6) * scaleFactor, {
     align: 'right',
   });
 
-  if (locatorDataUrl) {
-    const locImgW = RIGHT_W - 4.2;
-    const locImgH = Math.min(LOC_H - 5.6 * scaleFactor, locImgW * (601 / 940));
-    const locImgDrawW = locImgH * (940 / 601);
-    const locImgX = RIGHT_X + (RIGHT_W - locImgDrawW) / 2;
-    const locImgY = MAP_Y + 4.8 * scaleFactor;
-    doc.addImage(locatorDataUrl, 'PNG', locImgX, locImgY, locImgDrawW, locImgH, undefined, 'FAST');
-  } else {
-    doc.setFontSize(6.8 * scaleFactor);
-    doc.setTextColor(148, 163, 184);
-    doc.text('Mapa nacional no incluido', RIGHT_X + RIGHT_W / 2, MAP_Y + LOC_H / 2, {
-      align: 'center',
+  const drawDetailMapFrame = (mapX: number, mapY: number, mapW: number, mapH: number) => {
+    if (detailMap) {
+      doc.addImage(detailMap.dataUrl, 'PNG', mapX, mapY, mapW, mapH, undefined, 'FAST');
+      doc.setDrawColor(100, 116, 139);
+      doc.setLineWidth(0.25);
+      doc.rect(mapX, mapY, mapW, mapH);
+
+      doc.setFont('courier', 'normal');
+      doc.setFontSize(5.8 * scaleFactor);
+      doc.setTextColor(71, 85, 105);
+      for (const frac of [0.15, 0.5, 0.85]) {
+        const tx = mapX + mapW * frac;
+        const lngVal = detailMap.mapWest + (detailMap.mapEast - detailMap.mapWest) * frac;
+        doc.line(tx, mapY - 1.0, tx, mapY);
+        doc.line(tx, mapY + mapH, tx, mapY + mapH + 1.0);
+        doc.text(`${lngVal.toFixed(2)}°`, tx, mapY - 1.5, { align: 'center' });
+        doc.text(`${lngVal.toFixed(2)}°`, tx, mapY + mapH + 3.0, { align: 'center' });
+      }
+      for (const frac of [0.18, 0.5, 0.82]) {
+        const ty = mapY + mapH * frac;
+        const latVal = detailMap.mapNorth - (detailMap.mapNorth - detailMap.mapSouth) * frac;
+        doc.line(mapX - 1.0, ty, mapX, ty);
+        doc.text(`${latVal.toFixed(2)}°`, mapX - 1.4, ty + 0.8, { align: 'right' });
+      }
+    } else {
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.25);
+      doc.rect(mapX, mapY, mapW, mapH, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8 * scaleFactor);
+      doc.setTextColor(100, 116, 139);
+      doc.text(
+        includeDetailMap
+          ? 'Mapa detallado omitido por restricción de red.'
+          : 'Mapa detallado desactivado por el usuario.',
+        mapX + mapW / 2,
+        mapY + mapH / 2,
+        { align: 'center' }
+      );
+    }
+  };
+
+  const drawMexicoLocatorBox = (boxX: number, boxY: number, boxW: number, boxH: number) => {
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.25);
+    doc.rect(boxX, boxY, boxW, boxH, 'FD');
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.3 * scaleFactor);
+    doc.setTextColor(15, 23, 42);
+    doc.text('UBICACIÓN EN MÉXICO', boxX + 2.2, boxY + 3.6 * scaleFactor);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(5.2 * scaleFactor);
+    doc.setTextColor(100, 116, 139);
+    doc.text('INEGI · CONABIO', boxX + boxW - 2.2, boxY + 3.6 * scaleFactor, {
+      align: 'right',
     });
-  }
 
-  // Symbology & Cartographic Metadata Box
-  const LEG_Y = MAP_Y + LOC_H + 2 * scaleFactor;
-  const LEG_H = MAP_H - LOC_H - 2 * scaleFactor;
-  doc.setFillColor(255, 255, 255);
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.25);
-  doc.rect(RIGHT_X, LEG_Y, RIGHT_W, LEG_H, 'FD');
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(6.6 * scaleFactor);
-  doc.setTextColor(15, 23, 42);
-  doc.text('SIMBOLOGÍA Y PARÁMETROS', RIGHT_X + 2.4, LEG_Y + 3.8 * scaleFactor);
-
-  doc.setFillColor(catR, catG, catB);
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.22);
-  doc.rect(RIGHT_X + 2.4, LEG_Y + 5.3 * scaleFactor, 4.2 * scaleFactor, 2.5 * scaleFactor, 'FD');
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(6.3 * scaleFactor);
-  doc.setTextColor(30, 41, 59);
-  doc.text(`Poligonal ANP (${cat.code})`, RIGHT_X + 8 * scaleFactor, LEG_Y + 7.4 * scaleFactor);
+    if (locatorDataUrl) {
+      const locImgW = boxW - 3.8;
+      const locImgH = Math.min(boxH - 5.2 * scaleFactor, locImgW * (601 / 940));
+      const locImgDrawW = locImgH * (940 / 601);
+      const locImgX = boxX + (boxW - locImgDrawW) / 2;
+      const locImgY = boxY + 4.5 * scaleFactor;
+      doc.addImage(locatorDataUrl, 'PNG', locImgX, locImgY, locImgDrawW, locImgH, undefined, 'FAST');
+    } else {
+      doc.setFontSize(6.6 * scaleFactor);
+      doc.setTextColor(148, 163, 184);
+      doc.text('Mapa nacional no incluido', boxX + boxW / 2, boxY + boxH / 2, {
+        align: 'center',
+      });
+    }
+  };
 
   const basemapShort =
-    basemapMode === 'white' ? 'Fondo blanco' : BASEMAP_LABELS[basemap];
-  const specRows: Array<[string, string]> = [
-    ['Mapa base:', basemapShort],
-    [
-      'Escala aprox.:',
-      detailMap ? `1 : ${detailMap.scaleDenom.toLocaleString('es-MX')}` : 'N/D',
-    ],
-    ['Resolución:', `${dpi} DPI · ${spec.id.toUpperCase()}`],
-    ['SRC / Datum:', 'WGS 84 · EPSG:4326'],
-    ['Capa fuente:', CONABIO_METADATA.layerId],
-  ];
+    basemapMode === 'white' || basemap === 'none'
+      ? 'Fondo blanco'
+      : BASEMAP_SPECS[basemap]?.shortLabel ?? BASEMAP_LABELS[basemap];
 
-  let specY = LEG_Y + 11.2 * scaleFactor;
-  for (const [label, val] of specRows) {
+  const drawSymbologyBox = (boxX: number, boxY: number, boxW: number, boxH: number) => {
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.25);
+    doc.rect(boxX, boxY, boxW, boxH, 'FD');
+
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(6 * scaleFactor);
-    doc.setTextColor(100, 116, 139);
-    doc.text(label, RIGHT_X + 2.4, specY);
-    doc.setFont('courier', 'normal');
+    doc.setFontSize(6.3 * scaleFactor);
     doc.setTextColor(15, 23, 42);
-    doc.text(val, RIGHT_X + RIGHT_W - 2.2, specY, { align: 'right' });
-    specY += 3.35 * scaleFactor;
-  }
+    doc.text('SIMBOLOGÍA Y PARÁMETROS', boxX + 2.2, boxY + 3.6 * scaleFactor);
 
-  // --- 3. OFFICIAL SURFACE SUMMARY BOX ---
-  y = MAP_Y + MAP_H + 7.5 * scaleFactor;
+    doc.setFillColor(catR, catG, catB);
+    doc.setDrawColor(15, 23, 42);
+    doc.setLineWidth(0.22);
+    doc.rect(boxX + 2.2, boxY + 5.1 * scaleFactor, 4 * scaleFactor, 2.4 * scaleFactor, 'FD');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.1 * scaleFactor);
+    doc.setTextColor(30, 41, 59);
+    doc.text(`Poligonal ANP (${cat.code})`, boxX + 7.5 * scaleFactor, boxY + 7.1 * scaleFactor);
+
+    const specRows: Array<[string, string]> = [
+      ['Mapa base:', basemapShort],
+      [
+        'Escala aprox.:',
+        detailMap ? `1 : ${detailMap.scaleDenom.toLocaleString('es-MX')}` : 'N/D',
+      ],
+      ['Formato:', `${spec.id === 'letter' ? 'Carta' : spec.id.toUpperCase()} (${isLandscape ? 'Horiz.' : 'Vert.'})`],
+      ['SRC / Datum:', 'WGS 84 · EPSG:4326'],
+      ['Capa fuente:', CONABIO_METADATA.layerId],
+    ];
+
+    let specY = boxY + 10.9 * scaleFactor;
+    const stepY = Math.min(3.35 * scaleFactor, (boxH - 12 * scaleFactor) / specRows.length);
+    for (const [label, val] of specRows) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(5.8 * scaleFactor);
+      doc.setTextColor(100, 116, 139);
+      doc.text(label, boxX + 2.2, specY);
+      doc.setFont('courier', 'normal');
+      doc.setTextColor(15, 23, 42);
+      doc.text(val, boxX + boxW - 2.0, specY, { align: 'right' });
+      specY += stepY;
+    }
+  };
+
   const totalHa = anp.superficie || 1;
   const pctTerres = Math.min(100, Math.max(0, (anp.sTerres / totalHa) * 100));
   const pctMarina = Math.min(100, Math.max(0, (anp.sMarina / totalHa) * 100));
-  const SURF_H = 23.5 * scaleFactor;
 
-  doc.setFillColor(248, 250, 252);
-  doc.setDrawColor(203, 213, 225);
-  doc.setLineWidth(0.25);
-  doc.rect(MARGIN, y, CONTENT_W, SURF_H, 'FD');
+  const drawSurfaceBox = (boxX: number, boxY: number, boxW: number, boxH: number) => {
+    doc.setFillColor(248, 250, 252);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.25);
+    doc.rect(boxX, boxY, boxW, boxH, 'FD');
 
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.3 * scaleFactor);
-  doc.setTextColor(71, 85, 105);
-  doc.text('SUPERFICIE OFICIAL DECRETADA', MARGIN + 4, y + 4.8 * scaleFactor);
-
-  const colW = CONTENT_W / 3;
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(11.5 * scaleFactor);
-  doc.setTextColor(15, 23, 42);
-  doc.text(`${formatHectares(anp.superficie, 2)} ha`, MARGIN + 4, y + 11.2 * scaleFactor);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7 * scaleFactor);
-  doc.setTextColor(100, 116, 139);
-  doc.text(
-    `Total (${formatHectares(anp.superficie / 100, 2)} km²)`,
-    MARGIN + 4,
-    y + 15.2 * scaleFactor
-  );
-
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(10.2 * scaleFactor);
-  doc.setTextColor(21, 128, 61);
-  doc.text(`${formatHectares(anp.sTerres, 2)} ha`, MARGIN + colW + 4, y + 11.2 * scaleFactor);
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7 * scaleFactor);
-  doc.setTextColor(100, 116, 139);
-  doc.text(
-    `Porción terrestre (${pctTerres.toFixed(1)}%)`,
-    MARGIN + colW + 4,
-    y + 15.2 * scaleFactor
-  );
-
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(10.2 * scaleFactor);
-  doc.setTextColor(3, 105, 161);
-  doc.text(
-    `${formatHectares(anp.sMarina, 2)} ha`,
-    MARGIN + colW * 2 + 4,
-    y + 11.2 * scaleFactor
-  );
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7 * scaleFactor);
-  doc.setTextColor(100, 116, 139);
-  doc.text(
-    `Porción marina (${pctMarina.toFixed(1)}%)`,
-    MARGIN + colW * 2 + 4,
-    y + 15.2 * scaleFactor
-  );
-
-  const barX = MARGIN + 4;
-  const barY = y + 18.2 * scaleFactor;
-  const barW = CONTENT_W - 8;
-  const barH = 2.5 * scaleFactor;
-  doc.setFillColor(226, 232, 240);
-  doc.rect(barX, barY, barW, barH, 'F');
-  if (pctTerres > 0) {
-    doc.setFillColor(21, 128, 61);
-    doc.rect(barX, barY, (barW * pctTerres) / 100, barH, 'F');
-  }
-  if (pctMarina > 0) {
-    doc.setFillColor(3, 105, 161);
-    doc.rect(barX + (barW * pctTerres) / 100, barY, (barW * pctMarina) / 100, barH, 'F');
-  }
-
-  // --- 4. TWO-COLUMN VECTOR TABLES VIA jsPDF-AutoTable ---
-  const tablesStartY = y + SURF_H + 5 * scaleFactor;
-  const HALF_W = (CONTENT_W - 5.5 * scaleFactor) / 2;
-  const RIGHT_COL_X = MARGIN + HALF_W + 5.5 * scaleFactor;
-
-  autoTable(doc, {
-    startY: tablesStartY,
-    margin: { left: MARGIN, right: PAGE_W - (MARGIN + HALF_W) },
-    tableWidth: HALF_W,
-    theme: 'plain',
-    head: [['REGISTRO OFICIAL Y MARCO JURÍDICO', '']],
-    body: [
-      ['Núm. registro ANP', `#${anp.numAnp}`],
-      ['Clave CONANP (id_anp)', anp.idAnp],
-      ['Identificador DOF', anp.idDof || 'No asignado'],
-      ['Categoría de manejo', `${cat.label} (${cat.code})`],
-      ['Primer decreto (DOF)', formatDateEs(anp.primDec)],
-      ['Última publicación DOF', formatDateEs(anp.ultDof)],
-      ['Programa de Manejo', anp.pm ? formatDateEs(anp.pm) : 'Sin publicación registrada'],
-      ['Certificación SINAP', anp.certSinap || 'No inscrita en SINAP'],
-    ],
-    headStyles: {
-      font: 'helvetica',
-      fontStyle: 'bold',
-      fontSize: 7.4 * scaleFactor,
-      textColor: [15, 23, 42],
-      cellPadding: { top: 0.5, bottom: 1.8, left: 0, right: 0 },
-      lineWidth: { bottom: 0.35 },
-      lineColor: [15, 23, 42],
-    },
-    bodyStyles: {
-      font: 'helvetica',
-      fontSize: 7 * scaleFactor,
-      textColor: [15, 23, 42],
-      cellPadding: { top: 1.5, bottom: 1.5, left: 0, right: 0 },
-      lineWidth: { bottom: 0.18 },
-      lineColor: [226, 232, 240],
-    },
-    columnStyles: {
-      0: { textColor: [100, 116, 139], fontStyle: 'normal', cellWidth: HALF_W * 0.46 },
-      1: { halign: 'right', fontStyle: 'bold', cellWidth: HALF_W * 0.54 },
-    },
-  });
-  const leftEndY = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? tablesStartY + 50;
-
-  autoTable(doc, {
-    startY: tablesStartY,
-    margin: { left: RIGHT_COL_X, right: MARGIN },
-    tableWidth: HALF_W,
-    theme: 'plain',
-    head: [['REFERENCIA GEOESPACIAL (WGS 84)', '']],
-    body: [
-      ['Entidades federativas', anp.estados],
-      ['Dirección Regional', anp.region],
-      ['Centroide (Lat, Lon)', `${anp.centroid.lat.toFixed(5)}°, ${anp.centroid.lng.toFixed(5)}°`],
-      ['Centroide (GMS)', `${formatDms(anp.centroid.lat, true)}, ${formatDms(anp.centroid.lng, false)}`],
-      ['Envolvente N / S', `${anp.bbox[3].toFixed(4)}° / ${anp.bbox[1].toFixed(4)}°`],
-      ['Envolvente O / E', `${anp.bbox[0].toFixed(4)}° / ${anp.bbox[2].toFixed(4)}°`],
-      ['Subpolígonos en capa', `${anp.polygonCount} ${anp.polygonCount === 1 ? 'polígono' : 'polígonos'}`],
-    ],
-    headStyles: {
-      font: 'helvetica',
-      fontStyle: 'bold',
-      fontSize: 7.4 * scaleFactor,
-      textColor: [15, 23, 42],
-      cellPadding: { top: 0.5, bottom: 1.8, left: 0, right: 0 },
-      lineWidth: { bottom: 0.35 },
-      lineColor: [15, 23, 42],
-    },
-    bodyStyles: {
-      font: 'helvetica',
-      fontSize: 7 * scaleFactor,
-      textColor: [15, 23, 42],
-      cellPadding: { top: 1.5, bottom: 1.5, left: 0, right: 0 },
-      lineWidth: { bottom: 0.18 },
-      lineColor: [226, 232, 240],
-    },
-    columnStyles: {
-      0: { textColor: [100, 116, 139], fontStyle: 'normal', cellWidth: HALF_W * 0.44 },
-      1: { halign: 'right', fontStyle: 'bold', cellWidth: HALF_W * 0.56 },
-    },
-  });
-  const rightEndY = (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? tablesStartY + 50;
-
-  // --- 5. LEGAL DEFINITION BLOCK ---
-  const legalY = Math.max(leftEndY, rightEndY) + 4.5 * scaleFactor;
-  const footerY = PAGE_H - 22 * scaleFactor;
-  if (legalY < footerY - 12 * scaleFactor) {
     doc.setFont('helvetica', 'bold');
-    doc.setFontSize(7.4 * scaleFactor);
-    doc.setTextColor(15, 23, 42);
-    doc.text(`DEFINICIÓN LEGAL · ${cat.label.toUpperCase()} (${cat.lgeepaRef})`, MARGIN, legalY);
+    doc.setFontSize(7 * scaleFactor);
+    doc.setTextColor(71, 85, 105);
+    doc.text('SUPERFICIE OFICIAL DECRETADA', boxX + 3.5, boxY + 4.5 * scaleFactor);
 
+    const colW = boxW / 3;
+    doc.setFont('courier', 'bold');
+    doc.setFontSize((isLandscape ? 9.4 : 11.5) * scaleFactor);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${formatHectares(anp.superficie, 2)} ha`, boxX + 3.5, boxY + 10.6 * scaleFactor);
     doc.setFont('helvetica', 'normal');
-    doc.setFontSize(7.1 * scaleFactor);
-    doc.setTextColor(51, 65, 85);
-    const legalLines = doc.splitTextToSize(cat.legalDescription, CONTENT_W);
-    doc.text(legalLines, MARGIN, legalY + 4 * scaleFactor);
+    doc.setFontSize(6.6 * scaleFactor);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `Total (${formatHectares(anp.superficie / 100, 2)} km²)`,
+      boxX + 3.5,
+      boxY + 14.3 * scaleFactor
+    );
+
+    doc.setFont('courier', 'bold');
+    doc.setFontSize((isLandscape ? 8.8 : 10.2) * scaleFactor);
+    doc.setTextColor(21, 128, 61);
+    doc.text(`${formatHectares(anp.sTerres, 2)} ha`, boxX + colW + 3.5, boxY + 10.6 * scaleFactor);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.6 * scaleFactor);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `Terrestre (${pctTerres.toFixed(1)}%)`,
+      boxX + colW + 3.5,
+      boxY + 14.3 * scaleFactor
+    );
+
+    doc.setFont('courier', 'bold');
+    doc.setFontSize((isLandscape ? 8.8 : 10.2) * scaleFactor);
+    doc.setTextColor(3, 105, 161);
+    doc.text(
+      `${formatHectares(anp.sMarina, 2)} ha`,
+      boxX + colW * 2 + 3.5,
+      boxY + 10.6 * scaleFactor
+    );
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.6 * scaleFactor);
+    doc.setTextColor(100, 116, 139);
+    doc.text(
+      `Marina (${pctMarina.toFixed(1)}%)`,
+      boxX + colW * 2 + 3.5,
+      boxY + 14.3 * scaleFactor
+    );
+
+    const barX = boxX + 3.5;
+    const barY = boxY + 17.2 * scaleFactor;
+    const barW = boxW - 7;
+    const barH = 2.3 * scaleFactor;
+    doc.setFillColor(226, 232, 240);
+    doc.rect(barX, barY, barW, barH, 'F');
+    if (pctTerres > 0) {
+      doc.setFillColor(21, 128, 61);
+      doc.rect(barX, barY, (barW * pctTerres) / 100, barH, 'F');
+    }
+    if (pctMarina > 0) {
+      doc.setFillColor(3, 105, 161);
+      doc.rect(barX + (barW * pctTerres) / 100, barY, (barW * pctMarina) / 100, barH, 'F');
+    }
+  };
+
+  const footerY = PAGE_H - (isLandscape ? 19.5 : 22) * scaleFactor;
+
+  if (isLandscape) {
+    // --- LANDSCAPE TWO-ZONE CARTOGRAPHIC LAYOUT ---
+    const topY = HEADER_H + 5.2 * scaleFactor;
+    const MAP_X = MARGIN + 5.2 * scaleFactor;
+    const MAP_Y = topY + 3.8 * scaleFactor;
+
+    drawDetailMapFrame(MAP_X, MAP_Y, MAP_W, MAP_H);
+
+    // Below detail map on left: Mexico Locator + Symbology side by side
+    const subY = MAP_Y + MAP_H + 5.5 * scaleFactor;
+    const subH = Math.max(32 * scaleFactor, footerY - subY - 3 * scaleFactor);
+    const leftTotalW = MAP_W + 5.2 * scaleFactor;
+    const locW = leftTotalW * 0.52;
+    const symW = leftTotalW - locW - 3 * scaleFactor;
+
+    drawMexicoLocatorBox(MARGIN, subY, locW, subH);
+    drawSymbologyBox(MARGIN + locW + 3 * scaleFactor, subY, symW, subH);
+
+    // Right Zone: Surface Box + Legal Table + Geospatial Table + Legal Definition
+    const rightX = MAP_X + MAP_W + 5 * scaleFactor;
+    const rightW = PAGE_W - MARGIN - rightX;
+    const surfH = 21.8 * scaleFactor;
+    drawSurfaceBox(rightX, MAP_Y, rightW, surfH);
+
+    const t1Y = MAP_Y + surfH + 3.8 * scaleFactor;
+    autoTable(doc, {
+      startY: t1Y,
+      margin: { left: rightX, right: MARGIN },
+      tableWidth: rightW,
+      theme: 'plain',
+      head: [['REGISTRO OFICIAL Y MARCO JURÍDICO', '']],
+      body: [
+        ['Núm. registro ANP / Clave CONANP', `#${anp.numAnp} · ${anp.idAnp}`],
+        ['Identificador DOF', anp.idDof || 'No asignado'],
+        ['Categoría de manejo', `${cat.label} (${cat.code})`],
+        ['Primer decreto / Última pub. DOF', `${formatDateEs(anp.primDec)} · ${formatDateEs(anp.ultDof)}`],
+        ['Programa de Manejo', anp.pm ? formatDateEs(anp.pm) : 'Sin publicación registrada'],
+        ['Certificación SINAP', anp.certSinap || 'No inscrita en SINAP'],
+      ],
+      headStyles: {
+        font: 'helvetica',
+        fontStyle: 'bold',
+        fontSize: 6.9 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 0.4, bottom: 1.4, left: 0, right: 0 },
+        lineWidth: { bottom: 0.35 },
+        lineColor: [15, 23, 42],
+      },
+      bodyStyles: {
+        font: 'helvetica',
+        fontSize: 6.5 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 1.15, bottom: 1.15, left: 0, right: 0 },
+        lineWidth: { bottom: 0.16 },
+        lineColor: [226, 232, 240],
+      },
+      columnStyles: {
+        0: { textColor: [100, 116, 139], fontStyle: 'normal', cellWidth: rightW * 0.45 },
+        1: { halign: 'right', fontStyle: 'bold', cellWidth: rightW * 0.55 },
+      },
+    });
+    const t1End =
+      (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ??
+      t1Y + 38;
+
+    const t2Y = t1End + 3.5 * scaleFactor;
+    autoTable(doc, {
+      startY: t2Y,
+      margin: { left: rightX, right: MARGIN },
+      tableWidth: rightW,
+      theme: 'plain',
+      head: [['REFERENCIA GEOESPACIAL (WGS 84)', '']],
+      body: [
+        ['Entidades federativas', anp.estados],
+        ['Dirección Regional', anp.region],
+        ['Centroide (Lat, Lon)', `${anp.centroid.lat.toFixed(5)}°, ${anp.centroid.lng.toFixed(5)}°`],
+        ['Centroide (GMS)', `${formatDms(anp.centroid.lat, true)}, ${formatDms(anp.centroid.lng, false)}`],
+        ['Envolvente N / S · O / E', `${anp.bbox[3].toFixed(3)}°/${anp.bbox[1].toFixed(3)}° · ${anp.bbox[0].toFixed(3)}°/${anp.bbox[2].toFixed(3)}°`],
+        ['Subpolígonos en capa', `${anp.polygonCount} ${anp.polygonCount === 1 ? 'polígono' : 'polígonos'}`],
+      ],
+      headStyles: {
+        font: 'helvetica',
+        fontStyle: 'bold',
+        fontSize: 6.9 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 0.4, bottom: 1.4, left: 0, right: 0 },
+        lineWidth: { bottom: 0.35 },
+        lineColor: [15, 23, 42],
+      },
+      bodyStyles: {
+        font: 'helvetica',
+        fontSize: 6.5 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 1.15, bottom: 1.15, left: 0, right: 0 },
+        lineWidth: { bottom: 0.16 },
+        lineColor: [226, 232, 240],
+      },
+      columnStyles: {
+        0: { textColor: [100, 116, 139], fontStyle: 'normal', cellWidth: rightW * 0.42 },
+        1: { halign: 'right', fontStyle: 'bold', cellWidth: rightW * 0.58 },
+      },
+    });
+    const t2End =
+      (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ??
+      t2Y + 36;
+
+    const legalY = t2End + 3.8 * scaleFactor;
+    if (legalY < footerY - 12 * scaleFactor) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(6.6 * scaleFactor);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`DEFINICIÓN LEGAL · ${cat.label.toUpperCase()} (${cat.lgeepaRef})`, rightX, legalY);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.2 * scaleFactor);
+      doc.setTextColor(51, 65, 85);
+      const legalLines = doc.splitTextToSize(cat.legalDescription, rightW);
+      const maxLines = Math.max(2, Math.floor((footerY - (legalY + 3.5 * scaleFactor)) / (2.7 * scaleFactor)));
+      doc.text(legalLines.slice(0, maxLines), rightX, legalY + 3.4 * scaleFactor);
+    }
+  } else {
+    // --- PORTRAIT LAYOUT (PRESERVING ORIGINAL TECHNICAL SHEET DESIGN) ---
+    let y = HEADER_H + 6.5 * scaleFactor;
+    const MAP_X = MARGIN + 5.2 * scaleFactor;
+    const MAP_Y = y + 4.2 * scaleFactor;
+
+    drawDetailMapFrame(MAP_X, MAP_Y, MAP_W, MAP_H);
+
+    const RIGHT_X = MAP_X + MAP_W + 4.2 * scaleFactor;
+    const RIGHT_W = PAGE_W - MARGIN - RIGHT_X;
+    const LOC_H = Math.round(MAP_H * 0.615 * 10) / 10;
+
+    drawMexicoLocatorBox(RIGHT_X, MAP_Y, RIGHT_W, LOC_H);
+
+    const LEG_Y = MAP_Y + LOC_H + 2 * scaleFactor;
+    const LEG_H = MAP_H - LOC_H - 2 * scaleFactor;
+    drawSymbologyBox(RIGHT_X, LEG_Y, RIGHT_W, LEG_H);
+
+    y = MAP_Y + MAP_H + 7.5 * scaleFactor;
+    const SURF_H = 23.5 * scaleFactor;
+    drawSurfaceBox(MARGIN, y, CONTENT_W, SURF_H);
+
+    const tablesStartY = y + SURF_H + 5 * scaleFactor;
+    const HALF_W = (CONTENT_W - 5.5 * scaleFactor) / 2;
+    const RIGHT_COL_X = MARGIN + HALF_W + 5.5 * scaleFactor;
+
+    autoTable(doc, {
+      startY: tablesStartY,
+      margin: { left: MARGIN, right: PAGE_W - (MARGIN + HALF_W) },
+      tableWidth: HALF_W,
+      theme: 'plain',
+      head: [['REGISTRO OFICIAL Y MARCO JURÍDICO', '']],
+      body: [
+        ['Núm. registro ANP', `#${anp.numAnp}`],
+        ['Clave CONANP (id_anp)', anp.idAnp],
+        ['Identificador DOF', anp.idDof || 'No asignado'],
+        ['Categoría de manejo', `${cat.label} (${cat.code})`],
+        ['Primer decreto (DOF)', formatDateEs(anp.primDec)],
+        ['Última publicación DOF', formatDateEs(anp.ultDof)],
+        ['Programa de Manejo', anp.pm ? formatDateEs(anp.pm) : 'Sin publicación registrada'],
+        ['Certificación SINAP', anp.certSinap || 'No inscrita en SINAP'],
+      ],
+      headStyles: {
+        font: 'helvetica',
+        fontStyle: 'bold',
+        fontSize: 7.4 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 0.5, bottom: 1.8, left: 0, right: 0 },
+        lineWidth: { bottom: 0.35 },
+        lineColor: [15, 23, 42],
+      },
+      bodyStyles: {
+        font: 'helvetica',
+        fontSize: 7 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 1.5, bottom: 1.5, left: 0, right: 0 },
+        lineWidth: { bottom: 0.18 },
+        lineColor: [226, 232, 240],
+      },
+      columnStyles: {
+        0: { textColor: [100, 116, 139], fontStyle: 'normal', cellWidth: HALF_W * 0.46 },
+        1: { halign: 'right', fontStyle: 'bold', cellWidth: HALF_W * 0.54 },
+      },
+    });
+    const leftEndY =
+      (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ??
+      tablesStartY + 50;
+
+    autoTable(doc, {
+      startY: tablesStartY,
+      margin: { left: RIGHT_COL_X, right: MARGIN },
+      tableWidth: HALF_W,
+      theme: 'plain',
+      head: [['REFERENCIA GEOESPACIAL (WGS 84)', '']],
+      body: [
+        ['Entidades federativas', anp.estados],
+        ['Dirección Regional', anp.region],
+        ['Centroide (Lat, Lon)', `${anp.centroid.lat.toFixed(5)}°, ${anp.centroid.lng.toFixed(5)}°`],
+        ['Centroide (GMS)', `${formatDms(anp.centroid.lat, true)}, ${formatDms(anp.centroid.lng, false)}`],
+        ['Envolvente N / S', `${anp.bbox[3].toFixed(4)}° / ${anp.bbox[1].toFixed(4)}°`],
+        ['Envolvente O / E', `${anp.bbox[0].toFixed(4)}° / ${anp.bbox[2].toFixed(4)}°`],
+        ['Subpolígonos en capa', `${anp.polygonCount} ${anp.polygonCount === 1 ? 'polígono' : 'polígonos'}`],
+      ],
+      headStyles: {
+        font: 'helvetica',
+        fontStyle: 'bold',
+        fontSize: 7.4 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 0.5, bottom: 1.8, left: 0, right: 0 },
+        lineWidth: { bottom: 0.35 },
+        lineColor: [15, 23, 42],
+      },
+      bodyStyles: {
+        font: 'helvetica',
+        fontSize: 7 * scaleFactor,
+        textColor: [15, 23, 42],
+        cellPadding: { top: 1.5, bottom: 1.5, left: 0, right: 0 },
+        lineWidth: { bottom: 0.18 },
+        lineColor: [226, 232, 240],
+      },
+      columnStyles: {
+        0: { textColor: [100, 116, 139], fontStyle: 'normal', cellWidth: HALF_W * 0.44 },
+        1: { halign: 'right', fontStyle: 'bold', cellWidth: HALF_W * 0.56 },
+      },
+    });
+    const rightEndY =
+      (doc as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ??
+      tablesStartY + 50;
+
+    const legalY = Math.max(leftEndY, rightEndY) + 4.5 * scaleFactor;
+    if (legalY < footerY - 12 * scaleFactor) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(7.4 * scaleFactor);
+      doc.setTextColor(15, 23, 42);
+      doc.text(`DEFINICIÓN LEGAL · ${cat.label.toUpperCase()} (${cat.lgeepaRef})`, MARGIN, legalY);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.1 * scaleFactor);
+      doc.setTextColor(51, 65, 85);
+      const legalLines = doc.splitTextToSize(cat.legalDescription, CONTENT_W);
+      doc.text(legalLines, MARGIN, legalY + 4 * scaleFactor);
+    }
   }
 
   // --- 6. OFFICIAL SOURCES & AUTHORSHIP FOOTER ---
@@ -1598,22 +1743,23 @@ export async function generateAnpTechnicalDocument(
   }).format(new Date());
 
   doc.text(
-    `${basemapAttribution} · Generado: ${generatedAt} · ${dpi} DPI`,
+    `${basemapAttribution} · Generado: ${generatedAt}`,
     MARGIN,
-    PAGE_H - 6.2 * scaleFactor
+    PAGE_H - 5.5 * scaleFactor
   );
 
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(6.2 * scaleFactor);
   doc.setTextColor(71, 85, 105);
-  doc.text(AUTHOR_CREDIT, PAGE_W - MARGIN, PAGE_H - 6.2 * scaleFactor, { align: 'right' });
+  doc.text(AUTHOR_CREDIT, PAGE_W - MARGIN, PAGE_H - 5.5 * scaleFactor, { align: 'right' });
 
   await yieldToMainThread(signal);
   onProgress?.({ percent: 94, stage: 'Empaquetando archivo PDF...' });
 
   const pdfBlob = doc.output('blob');
   const slug = createSafeSlug(anp.nombre);
-  const filename = `Ficha_ANP_${anp.idAnp}_${slug}_${pageFormat}_${dpi}dpi.pdf`;
+  const orientTag = isLandscape ? 'horizontal' : 'vertical';
+  const filename = `Ficha_ANP_${anp.idAnp}_${slug}_${pageFormat}_${orientTag}.pdf`;
 
   onProgress?.({ percent: 100, stage: 'Documento listo.' });
 
@@ -1627,6 +1773,7 @@ export async function generateAnpTechnicalDocument(
     basemapAttribution,
     mapWarning,
     pageFormat,
+    orientation,
     dpi,
   };
 }

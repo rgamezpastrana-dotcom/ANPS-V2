@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","features":[{"type":"Feature","id":"ANP00503159","properties":{"id_anp":"ANP00503159","num_anp":159,"nombre":"Islas Marietas","cat_manejo":"PN","estados":"Nayarit","superficie":1383.019695},"geometry":{"type":"MultiPolygon","coordinates":[[[[-105.555,20.686389],[-105.555,20.713056],[-105.6,20.713056],[-105.6,20.686389],[-105.555,20.686389]]]]}}]}

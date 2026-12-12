@@ -23,6 +23,11 @@ import {
 } from '../types/anp';
 import { downloadAnpTechnicalPdf300Dpi } from '../utils/anpPdfExport';
 import { ExportCancelledError, ExportProgress } from '../utils/anpDocumentGenerator';
+import {
+  buildFallbackFeatureCollection,
+  loadFullAnpGeoJson,
+  resolveClientOfficialDocuments,
+} from '../utils/spatialIndex';
 import { ExportPrintModal } from './ExportPrintModal';
 
 interface TechnicalSheetDrawerProps {
@@ -34,30 +39,6 @@ interface TechnicalSheetDrawerProps {
   onClose: () => void;
   onZoomToAnp: () => void;
   onSelectNearby: (anp: AnpRecord) => void;
-}
-
-interface OfficialDocumentItem {
-  key: string;
-  category: 'dof' | 'pm' | 'etj' | 'complementario';
-  label: string;
-  subtitle: string;
-  available: boolean;
-  filename: string;
-  dateLabel: string | null;
-  downloadUrl: string | null;
-  externalUrl: string | null;
-}
-
-interface OfficialDocumentsPayload {
-  idAnp: string;
-  simecId: number | null;
-  simecFichaUrl: string | null;
-  dofDateUrl: string | null;
-  dofSearchUrl: string;
-  etjDofSearchUrl: string;
-  conanpConsultaUrl: string;
-  source: 'simec-live' | 'fallback';
-  documents: OfficialDocumentItem[];
 }
 
 export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
@@ -75,11 +56,6 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const pdfAbortRef = useRef<AbortController | null>(null);
-  const [docsPayload, setDocsPayload] = useState<OfficialDocumentsPayload | null>(null);
-  const [docsLoading, setDocsLoading] = useState(false);
-  const [docsError, setDocsError] = useState<string | null>(null);
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
-  const [downloadErr, setDownloadErr] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
@@ -101,74 +77,11 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
     setPdfError(null);
   }, [anp?.idAnp]);
 
-  useEffect(() => {
-    if (!anp) {
-      setDocsPayload(null);
-      setDocsError(null);
-      setDownloadErr(null);
-      return;
-    }
-
-    const controller = new AbortController();
-    setDocsLoading(true);
-    setDocsError(null);
-    setDownloadErr(null);
-    setDocsPayload(null);
-
-    fetch(`/api/conanp/documents/${encodeURIComponent(anp.idAnp)}`, {
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error('No se pudo consultar el expediente oficial SIMEC.');
-        return (await res.json()) as OfficialDocumentsPayload;
-      })
-      .then((data) => {
-        setDocsPayload(data);
-      })
-      .catch((err) => {
-        if (controller.signal.aborted) return;
-        setDocsError(
-          err instanceof Error
-            ? err.message
-            : 'No se pudo consultar la documentación oficial.'
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setDocsLoading(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [anp]);
-
-  const handleDownloadOfficialDoc = async (docItem: OfficialDocumentItem) => {
-    if (!docItem.downloadUrl) return;
-    setDownloadingKey(docItem.key);
-    setDownloadErr(null);
-    try {
-      const res = await fetch(docItem.downloadUrl);
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        throw new Error(body?.error || 'No se pudo descargar el documento oficial.');
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = docItem.filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      setDownloadErr(
-        err instanceof Error ? err.message : 'Error al descargar el PDF oficial.'
-      );
-    } finally {
-      setDownloadingKey(null);
-    }
-  };
+  // Pure client-side official CONANP/SIMEC/DOF documents (instant, zero backend required)
+  const docsPayload = useMemo(
+    () => (anp ? resolveClientOfficialDocuments(anp) : null),
+    [anp]
+  );
 
   const nearbyAnps = useMemo(() => {
     if (!anp) return [];
@@ -196,17 +109,12 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
   const totalKm2 = anp.superficie / 100;
 
   const handleDownloadGeoJson = async () => {
-    let dataToDownload = loadedGeoJson;
+    let dataToDownload: unknown = loadedGeoJson;
     if (!dataToDownload) {
-      try {
-        const res = await fetch(`/api/conabio/geometry/${encodeURIComponent(anp.idAnp)}`);
-        if (res.ok) {
-          const payload = (await res.json()) as { featureCollection?: unknown };
-          dataToDownload = payload.featureCollection;
-        }
-      } catch {
-        // fallback below
-      }
+      dataToDownload = await loadFullAnpGeoJson(anp.idAnp);
+    }
+    if (!dataToDownload) {
+      dataToDownload = buildFallbackFeatureCollection(anp);
     }
     if (!dataToDownload) {
       dataToDownload = {
@@ -503,32 +411,12 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
             <span className="font-mono text-[10px] text-slate-400">SIMEC · CONANP</span>
           </div>
 
-          {docsLoading && (
-            <div className="mt-2.5 flex items-center gap-2 border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-600">
-              <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-800" />
-              <span>Consultando repositorio oficial CONANP / SIMEC...</span>
-            </div>
-          )}
-
-          {docsError && (
-            <div className="mt-2.5 border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-              {docsError}
-            </div>
-          )}
-
-          {downloadErr && (
-            <div className="mt-2.5 border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
-              {downloadErr}
-            </div>
-          )}
-
-          {docsPayload && !docsLoading && (
+          {docsPayload && (
             <div className="mt-2.5 space-y-2.5">
               <div className="divide-y divide-slate-100 border border-slate-200">
                 {docsPayload.documents
                   .filter((d) => d.category !== 'complementario')
                   .map((docItem) => {
-                    const isDownloading = downloadingKey === docItem.key;
                     const isEtj = docItem.key === 'etj';
                     return (
                       <div
@@ -567,20 +455,17 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
                           )}
                         </div>
 
-                        {docItem.available ? (
-                          <button
-                            type="button"
-                            disabled={isDownloading}
-                            onClick={() => void handleDownloadOfficialDoc(docItem)}
-                            className="flex shrink-0 items-center gap-1 border border-emerald-900/20 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-900 whitespace-nowrap transition-colors hover:bg-emerald-900 hover:text-white disabled:cursor-wait disabled:opacity-70"
+                        {docItem.available && docItem.externalUrl ? (
+                          <a
+                            href={docItem.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={docItem.filename}
+                            className="flex shrink-0 items-center gap-1 border border-emerald-900/20 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-900 whitespace-nowrap transition-colors hover:bg-emerald-900 hover:text-white"
                           >
-                            {isDownloading ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <Download className="h-3 w-3" />
-                            )}
-                            <span>{isDownloading ? 'Bajando...' : 'PDF'}</span>
-                          </button>
+                            <Download className="h-3 w-3" />
+                            <span>PDF</span>
+                          </a>
                         ) : (
                           <span className="shrink-0 pt-0.5 font-mono text-[10px] text-slate-400">
                             No en SIMEC
@@ -595,26 +480,20 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
               {docsPayload.documents.some((d) => d.category === 'complementario' && d.available) && (
                 <div className="flex flex-wrap items-center gap-2">
                   {docsPayload.documents
-                    .filter((d) => d.category === 'complementario' && d.available)
-                    .map((docItem) => {
-                      const isDownloading = downloadingKey === docItem.key;
-                      return (
-                        <button
-                          key={docItem.key}
-                          type="button"
-                          disabled={isDownloading}
-                          onClick={() => void handleDownloadOfficialDoc(docItem)}
-                          className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950 disabled:opacity-70"
-                        >
-                          {isDownloading ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <Download className="h-3 w-3" />
-                          )}
-                          <span>{docItem.key === 'sinap' ? 'Certificado SINAP (PDF)' : 'Polígono oficial (PDF)'}</span>
-                        </button>
-                      );
-                    })}
+                    .filter((d) => d.category === 'complementario' && d.available && d.externalUrl)
+                    .map((docItem) => (
+                      <a
+                        key={docItem.key}
+                        href={docItem.externalUrl!}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        download={docItem.filename}
+                        className="inline-flex items-center gap-1.5 border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-700 transition-colors hover:bg-slate-50 hover:text-slate-950"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>{docItem.key === 'sinap' ? 'Certificado SINAP (PDF)' : 'Polígono oficial (PDF)'}</span>
+                      </a>
+                    ))}
                 </div>
               )}
 
@@ -698,8 +577,8 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
               <dt className="text-slate-500">Subpolígonos en capa</dt>
               <dd className="font-mono text-slate-900 tabular-nums">
                 {anp.polygonCount} {anp.polygonCount === 1 ? 'polígono' : 'polígonos'}
-                {geometrySource === 'conabio-wfs-live' && (
-                  <span className="ml-1.5 text-slate-400">· WFS oficial</span>
+                {geometrySource === 'conabio-original-geojson' && (
+                  <span className="ml-1.5 text-slate-400">· GeoJSON oficial</span>
                 )}
               </dd>
             </div>
@@ -764,12 +643,12 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
               <ExternalLink className="h-3 w-3" />
             </a>
             <a
-              href={`https://www.google.com/maps/search/?api=1&query=${anp.centroid.lat},${anp.centroid.lng}`}
+              href={`https://www.openstreetmap.org/?mlat=${anp.centroid.lat}&mlon=${anp.centroid.lng}#map=10/${anp.centroid.lat}/${anp.centroid.lng}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-medium text-emerald-800 hover:underline"
             >
-              <span>Abrir en Google Maps</span>
+              <span>Abrir en OpenStreetMap</span>
               <ExternalLink className="h-3 w-3" />
             </a>
           </div>

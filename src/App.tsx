@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Download, PanelLeft } from 'lucide-react';
 import catalogRaw from './data/anpCatalog.json';
 import {
@@ -32,11 +32,10 @@ function normalizeSearch(value: string): string {
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>('mapa');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
-  const [basemap, setBasemap] = useState<BasemapType>('terrain');
+  const [basemap, setBasemap] = useState<BasemapType>('osm');
   const [selectedAnp, setSelectedAnp] = useState<AnpRecord | null>(null);
   const [focusRequestTick, setFocusRequestTick] = useState(0);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
 
   // Track loaded full-res GeoJSON for active Ficha Técnica download
   const [loadedGeometry, setLoadedGeometry] = useState<{
@@ -44,12 +43,6 @@ export default function App() {
     geojson: unknown;
     source: string;
   } | null>(null);
-
-  useEffect(() => {
-    const handleQuota = () => setQuotaExceeded(true);
-    window.addEventListener('gmp-quota-exceeded', handleQuota);
-    return () => window.removeEventListener('gmp-quota-exceeded', handleQuota);
-  }, []);
 
   const { availableStates, stateCounts } = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -166,24 +159,6 @@ export default function App() {
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50 text-slate-900">
-      {/* Demo Key Quota Exceeded Top Banner (only displayed if triggered at runtime) */}
-      {quotaExceeded && (
-        <div className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm">
-          <span>
-            Google Maps Platform quota reached. If you are the app owner, visit{' '}
-            <a
-              href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline font-semibold text-amber-950 hover:text-amber-800"
-            >
-              maps developer site
-            </a>{' '}
-            for instructions to update your account.
-          </span>
-        </div>
-      )}
-
       {/* Strict 3-Zone Top Navigation Bar */}
       <header className="no-print z-20 flex h-14 shrink-0 items-center justify-between gap-4 sm:gap-6 border-b border-slate-200 bg-white px-4 sm:px-6">
         {/* Zone 1: Single-line Brand Title */}
@@ -271,7 +246,7 @@ export default function App() {
             onOpenStatistics={() => setActiveTab('estadisticas')}
           />
 
-          {/* Central Interactive Google Map Viewport */}
+          {/* Central Interactive Leaflet Map Viewport */}
           <div className="relative flex-1 h-full min-w-0">
             <AnpMapStage
               allAnps={ALL_ANPS}

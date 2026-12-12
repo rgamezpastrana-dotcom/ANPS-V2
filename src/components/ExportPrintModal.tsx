@@ -28,6 +28,7 @@ import {
   GeneratedDocumentResult,
   PAGE_FORMAT_SPECS,
   PageFormatId,
+  PageOrientation,
   RasterDpi,
   generateAnpMapPng,
   generateAnpTechnicalDocument,
@@ -50,6 +51,7 @@ export const ExportPrintModal: React.FC<ExportPrintModalProps> = ({
   onClose,
 }) => {
   const [pageFormat, setPageFormat] = useState<PageFormatId>('letter');
+  const [orientation, setOrientation] = useState<PageOrientation>('portrait');
   const [dpi, setDpi] = useState<RasterDpi>(300);
   const [basemapMode, setBasemapMode] = useState<ExportBasemapMode>('active');
   const [includeDetailMap, setIncludeDetailMap] = useState(true);
@@ -144,6 +146,7 @@ export const ExportPrintModal: React.FC<ExportPrintModalProps> = ({
           basemap,
           loadedGeoJson,
           pageFormat,
+          orientation,
           dpi,
           basemapMode: effectiveBasemapMode,
           includeDetailMap: effectiveIncludeDetail,
@@ -192,6 +195,7 @@ export const ExportPrintModal: React.FC<ExportPrintModalProps> = ({
       basemap,
       loadedGeoJson,
       pageFormat,
+      orientation,
       dpi,
       basemapMode,
       includeDetailMap,
@@ -422,6 +426,25 @@ export const ExportPrintModal: React.FC<ExportPrintModalProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            <label htmlFor="export-orientation" className="font-medium text-slate-500">
+              Orientación:
+            </label>
+            <select
+              id="export-orientation"
+              value={orientation}
+              disabled={Boolean(busyTask)}
+              onChange={(e) => {
+                setOrientation(e.target.value as PageOrientation);
+                setDirtySettings(true);
+              }}
+              className="border border-slate-200 bg-white px-2 py-1 text-xs text-slate-800 focus:border-emerald-800 focus:outline-none disabled:opacity-60"
+            >
+              <option value="portrait">Vertical</option>
+              <option value="landscape">Horizontal</option>
+            </select>
+          </div>
+
+          <div className="flex items-center gap-2">
             <label htmlFor="export-dpi-select" className="font-medium text-slate-500">
               Resolución ráster:
             </label>
@@ -562,7 +585,10 @@ export const ExportPrintModal: React.FC<ExportPrintModalProps> = ({
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
         <div
           className="mx-auto border border-slate-300 bg-white shadow-2xl"
-          style={{ maxWidth: pageFormat === 'a3' ? '980px' : '820px' }}
+          style={{
+            maxWidth:
+              pageFormat === 'a3' || orientation === 'landscape' ? '980px' : '820px',
+          }}
         >
           {/* Institutional Header */}
           <div className="bg-slate-900 px-6 py-4 text-white">
@@ -578,7 +604,8 @@ export const ExportPrintModal: React.FC<ExportPrintModalProps> = ({
                 {cat.label} ({cat.code}) · {cat.lgeepaRef} · {anp.estados}
               </span>
               <span className="shrink-0 font-mono text-[11px] text-slate-400">
-                {dpi} DPI · WGS 84 · {pageFormat.toUpperCase()}
+                WGS 84 · {pageFormat === 'letter' ? 'CARTA' : pageFormat.toUpperCase()} ·{' '}
+                {orientation === 'landscape' ? 'HORIZONTAL' : 'VERTICAL'}
               </span>
             </div>
           </div>

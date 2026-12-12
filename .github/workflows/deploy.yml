@@ -1,9 +1,8 @@
-
-name: Publicar ANPS-V2 en GitHub Pages
+name: Deploy Atlas ANP 2026 to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: ["main"]
   workflow_dispatch:
 
 permissions:
@@ -12,40 +11,50 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: "pages"
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  build:
     runs-on: ubuntu-latest
-
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-
     steps:
-      - name: Descargar repositorio
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
 
-      - name: Instalar dependencias
-        run: npm install
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
 
-      - name: Compilar aplicacion
-        run: npm run build -- --base=/ANPS-V2/
+      - name: Type check
+        run: npm run lint
 
-      - name: Configurar GitHub Pages
+      - name: Build static bundle
+        run: npm run build
+
+      - name: Setup Pages
         uses: actions/configure-pages@v5
 
-      - name: Subir archivos
+      - name: Upload dist artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
 
-      - name: Publicar aplicacion
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

@@ -1,13 +1,7 @@
 export type AnpCategoryCode = 'RB' | 'PN' | 'MN' | 'APRN' | 'APFF' | 'SANT';
 
-export type BasemapType = 'terrain' | 'satellite' | 'hybrid' | 'roadmap';
-
-export const BASEMAP_LABELS: Record<BasemapType, string> = {
-  terrain: 'Relieve (Terrain)',
-  satellite: 'Satélite (Satellite)',
-  hybrid: 'Híbrido (Hybrid)',
-  roadmap: 'Mapa vial (Roadmap)',
-};
+export type { BasemapType } from '../config/basemaps';
+export { BASEMAP_LABELS } from '../config/basemaps';
 
 export interface AnpRecord {
   numAnp: number;
