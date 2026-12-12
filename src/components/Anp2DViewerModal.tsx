@@ -2,17 +2,20 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import L from 'leaflet';
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   Crosshair,
   Eye,
   EyeOff,
+  FileDown,
   Grid,
   Layers,
   Loader2,
   Map as MapIcon,
   Mountain,
   Ruler,
+  StopCircle,
   Trash2,
   X,
 } from 'lucide-react';
@@ -45,6 +48,8 @@ import {
   sampleElevationAtUv,
   Terrain3DData,
 } from '../utils/terrain3dBuilder';
+import { ExportCancelledError, ExportProgress } from '../utils/anpDocumentGenerator';
+import { exportAnp2DMap300Dpi, Map2DExportFormat } from '../utils/map2dExporter';
 
 const CONTOUR_2D_OPTIONS: Array<{ value: ContourIntervalMeters; label: string }> = [
   { value: 0, label: 'Sin isolíneas' },
@@ -123,6 +128,19 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
   const [geometrySource, setGeometrySource] = useState<'official' | 'overview'>('overview');
   const [cursorCoords, setCursorCoords] = useState<CursorCoords | null>(null);
   const [zoomLevel, setZoomLevel] = useState<number>(10);
+  const [exportingFormat, setExportingFormat] = useState<Map2DExportFormat | null>(null);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const exportAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (exportAbortRef.current) {
+        exportAbortRef.current.abort();
+        exportAbortRef.current = null;
+      }
+    };
+  }, []);
 
   const measureModeRef = useRef<boolean>(measureMode);
   measureModeRef.current = measureMode;
@@ -282,9 +300,9 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
     const basemapGroup = L.layerGroup().addTo(map);
     const hypsometricGroup = L.layerGroup().addTo(map);
     const graticuleGroup = L.layerGroup().addTo(map);
+    const polygonGroup = L.layerGroup().addTo(map);
     const contourGroup = L.layerGroup().addTo(map);
     const contourRenderer = L.canvas({ padding: 0.4 });
-    const polygonGroup = L.layerGroup().addTo(map);
     const measureGroup = L.layerGroup().addTo(map);
 
     mapRef.current = map;
@@ -616,17 +634,18 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
     for (const lbl of extractedContours.labels) {
       const pos = worldToLatLng(lbl.x, lbl.z);
       const cls = lbl.isBathymetry
-        ? 'bg-sky-900/85 text-sky-100 border-sky-300/70'
+        ? 'bg-sky-900/90 text-sky-100 border-sky-300/80'
         : isDark
-          ? 'bg-slate-900/80 text-amber-100 border-amber-300/70'
-          : 'bg-white/90 text-amber-950 border-amber-900/45';
+          ? 'bg-slate-900/88 text-amber-100 border-amber-300/80'
+          : 'bg-white/95 text-amber-950 border-amber-900/55';
       L.marker(pos, {
         interactive: false,
+        zIndexOffset: 650,
         icon: L.divIcon({
           className: 'anp-2d-contour-label',
-          html: `<span class="inline-block border px-1 py-0.5 font-mono text-[10px] font-bold leading-none whitespace-nowrap ${cls}">${formatElev(lbl.elev)} m</span>`,
+          html: `<span class="inline-block border px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none shadow-sm whitespace-nowrap ${cls}">${formatElev(lbl.elev)} m</span>`,
           iconSize: [0, 0],
-          iconAnchor: [20, 7],
+          iconAnchor: [24, 8],
         }),
       }).addTo(group);
     }
@@ -714,6 +733,91 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
     });
   }, [contourInterval]);
 
+  const handleCancelExport = useCallback(() => {
+    if (exportAbortRef.current) {
+      exportAbortRef.current.abort();
+      exportAbortRef.current = null;
+    }
+  }, []);
+
+  const handleExport300Dpi = useCallback(
+    async (format: Map2DExportFormat) => {
+      const map = mapRef.current;
+      if (!map) return;
+
+      if (exportAbortRef.current) {
+        exportAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      exportAbortRef.current = controller;
+
+      setExportingFormat(format);
+      setExportError(null);
+      setExportProgress({
+        percent: 5,
+        stage: `Iniciando exportación ${format.toUpperCase()} a 300 DPI...`,
+      });
+
+      const b = map.getBounds();
+      try {
+        await exportAnp2DMap300Dpi({
+          anp,
+          format,
+          viewportBounds: {
+            south: b.getSouth(),
+            west: b.getWest(),
+            north: b.getNorth(),
+            east: b.getEast(),
+          },
+          basemap,
+          geoData,
+          showPolygon,
+          fillOpacity,
+          showGraticule,
+          contourInterval,
+          showHypsometric,
+          demData,
+          extractedContours,
+          measurePoints,
+          signal: controller.signal,
+          onProgress: (p) => {
+            if (!controller.signal.aborted) {
+              setExportProgress(p);
+            }
+          },
+        });
+      } catch (err) {
+        if (err instanceof ExportCancelledError || controller.signal.aborted) {
+          return;
+        }
+        setExportError(
+          err instanceof Error
+            ? err.message
+            : `No fue posible generar el mapa ${format.toUpperCase()} a 300 DPI.`
+        );
+      } finally {
+        if (exportAbortRef.current === controller) {
+          exportAbortRef.current = null;
+        }
+        setExportingFormat(null);
+        setExportProgress(null);
+      }
+    },
+    [
+      anp,
+      basemap,
+      geoData,
+      showPolygon,
+      fillOpacity,
+      showGraticule,
+      contourInterval,
+      showHypsometric,
+      demData,
+      extractedContours,
+      measurePoints,
+    ]
+  );
+
   const spec = BASEMAP_SPECS[basemap] ?? BASEMAP_SPECS.osm;
 
   const modalContent = (
@@ -782,15 +886,47 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
       </div>
 
       {/* Top-Right Compact Actions (kept slightly left of Leaflet zoom controls) */}
-      <div className="absolute top-3.5 right-14 z-[1110] flex items-center gap-2">
+      <div className="absolute top-3.5 right-14 z-[1110] flex flex-wrap items-center justify-end gap-1.5">
+        <button
+          type="button"
+          disabled={exportingFormat !== null || loadingGeo || loadingDem}
+          onClick={() => void handleExport300Dpi('png')}
+          title="Descargar mapa 2D con simbología en formato PNG a 300 DPI"
+          className="flex items-center gap-1.5 border border-slate-300 bg-white/95 px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-md transition-colors hover:bg-slate-100 disabled:cursor-wait disabled:opacity-50"
+        >
+          {exportingFormat === 'png' ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-900" />
+          ) : (
+            <Camera className="h-3.5 w-3.5 text-emerald-900" />
+          )}
+          <span className="hidden md:inline">PNG 300 DPI</span>
+          <span className="md:hidden">PNG</span>
+        </button>
+
+        <button
+          type="button"
+          disabled={exportingFormat !== null || loadingGeo || loadingDem}
+          onClick={() => void handleExport300Dpi('pdf')}
+          title="Descargar mapa 2D con simbología en formato PDF a 300 DPI"
+          className="flex items-center gap-1.5 bg-emerald-900 px-2.5 py-2 text-xs font-semibold text-white shadow-md transition-colors hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-50"
+        >
+          {exportingFormat === 'pdf' ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <FileDown className="h-3.5 w-3.5" />
+          )}
+          <span className="hidden md:inline">PDF 300 DPI</span>
+          <span className="md:hidden">PDF</span>
+        </button>
+
         <button
           type="button"
           onClick={handleRecenter}
           title="Centrar mapa en el polígono del ANP"
-          className="flex items-center gap-1.5 border border-slate-300 bg-white/95 px-3 py-2 text-xs font-semibold text-slate-800 shadow-md transition-colors hover:bg-slate-100"
+          className="flex items-center gap-1.5 border border-slate-300 bg-white/95 px-2.5 py-2 text-xs font-semibold text-slate-800 shadow-md transition-colors hover:bg-slate-100"
         >
           <Crosshair className="h-3.5 w-3.5 text-emerald-900" />
-          <span className="hidden sm:inline">Centrar ANP</span>
+          <span className="hidden lg:inline">Centrar</span>
         </button>
 
         {onSwitchTo3D && (
@@ -798,7 +934,7 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
             type="button"
             onClick={onSwitchTo3D}
             title="Cambiar al visor 3D interactivo para esta ANP"
-            className="flex items-center gap-1.5 border border-emerald-800 bg-emerald-50/95 px-3 py-2 text-xs font-semibold text-emerald-950 shadow-md transition-colors hover:bg-emerald-100"
+            className="flex items-center gap-1.5 border border-emerald-800 bg-emerald-50/95 px-2.5 py-2 text-xs font-semibold text-emerald-950 shadow-md transition-colors hover:bg-emerald-100"
           >
             <Mountain className="h-3.5 w-3.5 text-emerald-800" />
             <span className="hidden sm:inline">Ver en 3D</span>
@@ -809,7 +945,7 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
           type="button"
           onClick={onClose}
           title="Cerrar visor 2D y volver al Atlas nacional (Esc)"
-          className="flex items-center gap-1.5 bg-slate-900 px-3 py-2 text-xs font-semibold text-white shadow-md transition-colors hover:bg-slate-800"
+          className="flex items-center gap-1.5 bg-slate-900 px-2.5 py-2 text-xs font-semibold text-white shadow-md transition-colors hover:bg-slate-800"
         >
           <X className="h-3.5 w-3.5" />
           <span>Cerrar 2D</span>
@@ -852,8 +988,56 @@ export const Anp2DViewerModal: React.FC<Anp2DViewerModalProps> = ({
         </div>
       )}
 
+      {/* Non-blocking 300 DPI Export Progress Banner */}
+      {exportingFormat && exportProgress && (
+        <div className="pointer-events-none absolute top-16 left-1/2 z-[1120] -translate-x-1/2">
+          <div className="pointer-events-auto w-[min(390px,92vw)] border border-emerald-300 bg-white px-4 py-3 shadow-xl">
+            <div className="flex items-center justify-between gap-2 text-xs font-semibold text-emerald-950">
+              <div className="flex min-w-0 items-center gap-2">
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-900" />
+                <span className="truncate">{exportProgress.stage}</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="font-mono text-[11px] tabular-nums">{exportProgress.percent}%</span>
+                <button
+                  type="button"
+                  onClick={handleCancelExport}
+                  className="inline-flex items-center gap-1 border border-rose-300 bg-white px-1.5 py-0.5 text-[10px] font-medium text-rose-700 hover:bg-rose-50"
+                >
+                  <StopCircle className="h-3 w-3" />
+                  <span>Cancelar</span>
+                </button>
+              </div>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden bg-emerald-100">
+              <div
+                className="h-full bg-emerald-800 transition-all duration-150"
+                style={{ width: `${exportProgress.percent}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Export Error Notice */}
+      {exportError && !exportingFormat && (
+        <div className="pointer-events-none absolute top-16 left-1/2 z-[1120] -translate-x-1/2">
+          <div className="pointer-events-auto flex items-center gap-3 border border-rose-300 bg-rose-50 px-3.5 py-2 text-xs text-rose-900 shadow-md">
+            <span>{exportError}</span>
+            <button
+              type="button"
+              onClick={() => setExportError(null)}
+              className="text-rose-700 hover:text-rose-950"
+              aria-label="Cerrar aviso de error"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Loading Badge while full GeoJSON or DEM fetches */}
-      {(loadingGeo || loadingDem) && (
+      {(loadingGeo || loadingDem) && !exportingFormat && (
         <div className="pointer-events-none absolute top-16 left-1/2 z-[1115] -translate-x-1/2">
           <div className="flex items-center gap-2 border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 shadow-md">
             <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-900" />
