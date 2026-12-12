@@ -31,7 +31,7 @@ jobs:
           if [ -f package-lock.json ]; then
             npm ci
           else
-            npm install
+            npm install --no-audit --no-fund
           fi
 
       - name: Type check
@@ -39,6 +39,12 @@ jobs:
 
       - name: Build static bundle
         run: npm run build
+
+      - name: Verify static Pages output
+        run: |
+          test -f dist/index.html
+          test -f dist/.nojekyll
+          test "$(ls -1 dist/data/anp-full/*.geojson | wc -l)" -eq 232
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
