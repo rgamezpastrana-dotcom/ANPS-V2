@@ -91,6 +91,14 @@
   border: 1px solid #cbd5e1;
 }
 
+.anp-2d-contour-label,
+.anp-graticule-label,
+.anp-measure-label {
+  background: transparent !important;
+  border: none !important;
+  pointer-events: none !important;
+}
+
 /* Clean fallback print rules if user triggers browser print manually */
 @media print {
   header,

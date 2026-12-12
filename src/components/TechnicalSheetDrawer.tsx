@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Crosshair,
   Download,
@@ -6,6 +6,8 @@ import {
   FileDown,
   FileText,
   Loader2,
+  Map as MapIcon,
+  Mountain,
   Printer,
   StopCircle,
   X,
@@ -29,6 +31,14 @@ import {
   resolveClientOfficialDocuments,
 } from '../utils/spatialIndex';
 import { ExportPrintModal } from './ExportPrintModal';
+
+const LazyAnp2DViewerModal = React.lazy(() =>
+  import('./Anp2DViewerModal').then((m) => ({ default: m.Anp2DViewerModal }))
+);
+
+const LazyAnp3DViewerModal = React.lazy(() =>
+  import('./Anp3DViewerModal').then((m) => ({ default: m.Anp3DViewerModal }))
+);
 
 interface TechnicalSheetDrawerProps {
   anp: AnpRecord | null;
@@ -55,6 +65,8 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
   const [pdfProgress, setPdfProgress] = useState<ExportProgress | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [viewer2DOpen, setViewer2DOpen] = useState(false);
+  const [viewer3DOpen, setViewer3DOpen] = useState(false);
   const pdfAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -72,6 +84,8 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
       pdfAbortRef.current = null;
     }
     setExportModalOpen(false);
+    setViewer2DOpen(false);
+    setViewer3DOpen(false);
     setGeneratingPdf(false);
     setPdfProgress(null);
     setPdfError(null);
@@ -239,6 +253,24 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
               <FileDown className="h-3.5 w-3.5" />
             )}
             <span>{generatingPdf ? 'Generando PDF...' : 'PDF (300 DPI)'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewer2DOpen(true)}
+            title="Abrir esta ANP en un visor 2D independiente con cuadrícula WGS 84 y medición geodésica"
+            className="flex items-center gap-1.5 border border-sky-800 bg-sky-50 px-2.5 py-1.5 text-xs font-semibold text-sky-950 whitespace-nowrap shrink-0 transition-colors hover:bg-sky-100"
+          >
+            <MapIcon className="h-3.5 w-3.5 text-sky-800" />
+            <span>Visor 2D</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewer3DOpen(true)}
+            title="Abrir esta ANP en un visor 3D interactivo con modelo digital de elevación"
+            className="flex items-center gap-1.5 border border-emerald-800 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-950 whitespace-nowrap shrink-0 transition-colors hover:bg-emerald-100"
+          >
+            <Mountain className="h-3.5 w-3.5 text-emerald-800" />
+            <span>Visor 3D</span>
           </button>
           <button
             type="button"
@@ -663,6 +695,55 @@ export const TechnicalSheetDrawer: React.FC<TechnicalSheetDrawerProps> = ({
         loadedGeoJson={loadedGeoJson}
         onClose={() => setExportModalOpen(false)}
       />
+
+      {/* Dedicated Full-Screen Interactive 2D Cartographic Viewer */}
+      {viewer2DOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/40">
+              <div className="flex items-center gap-2.5 border border-slate-300 bg-white px-5 py-3.5 text-xs font-semibold text-slate-900 shadow-lg">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-900" />
+                <span>Cargando visor 2D...</span>
+              </div>
+            </div>
+          }
+        >
+          <LazyAnp2DViewerModal
+            anp={anp}
+            initialBasemap={basemap}
+            initialGeoJson={loadedGeoJson}
+            onClose={() => setViewer2DOpen(false)}
+            onSwitchTo3D={() => {
+              setViewer2DOpen(false);
+              setViewer3DOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
+
+      {/* Dedicated Full-Screen Interactive 3D Relief & Polygon Viewer */}
+      {viewer3DOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[1100] flex items-center justify-center bg-slate-900/40">
+              <div className="flex items-center gap-2.5 border border-slate-300 bg-white px-5 py-3.5 text-xs font-semibold text-slate-900 shadow-lg">
+                <Loader2 className="h-4 w-4 animate-spin text-emerald-900" />
+                <span>Cargando motor 3D...</span>
+              </div>
+            </div>
+          }
+        >
+          <LazyAnp3DViewerModal
+            anp={anp}
+            initialBasemap={basemap}
+            onClose={() => setViewer3DOpen(false)}
+            onSwitchTo2D={() => {
+              setViewer3DOpen(false);
+              setViewer2DOpen(true);
+            }}
+          />
+        </Suspense>
+      )}
     </section>
   );
 };
