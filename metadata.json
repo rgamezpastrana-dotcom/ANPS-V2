@@ -1,0 +1,6 @@
+{
+  "name": "Atlas ANP México · CONABIO 2026",
+  "description": "Visor cartográfico interactivo y consulta de fichas técnicas de las 232 Áreas Naturales Protegidas Federales de México (septiembre 2026) con base en el Geoportal de la CONABIO y CONANP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

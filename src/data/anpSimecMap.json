@@ -1,0 +1,930 @@
+{
+  "ANP00201110": {
+    "simecId": 2,
+    "simecNombre": "Alto Golfo de California y Delta del Río Colorado"
+  },
+  "ANP00903117": {
+    "simecId": 61,
+    "simecNombre": "Arrecife Alacranes"
+  },
+  "ANP00903133": {
+    "simecId": 83,
+    "simecNombre": "Arrecife de Puerto Morelos"
+  },
+  "ANP00903128": {
+    "simecId": 30,
+    "simecNombre": "Arrecifes de Cozumel"
+  },
+  "ANP00901132": {
+    "simecId": 84,
+    "simecNombre": "Arrecifes de Sian Kaan"
+  },
+  "ANP00903150": {
+    "simecId": 37,
+    "simecNombre": "Arrecifes de Xcalak"
+  },
+  "ANP09703231": {
+    "simecId": 248,
+    "simecNombre": "Arrecifes del Golfo de México-Sur"
+  },
+  "ANP00103129": {
+    "simecId": 31,
+    "simecNombre": "Bahía de Loreto"
+  },
+  "ANP00807196": {
+    "simecId": 204,
+    "simecNombre": "Bajos de Coyula"
+  },
+  "ANP00807230": {
+    "simecId": 251,
+    "simecNombre": "Bajos de Coyula II"
+  },
+  "ANP00903212": {
+    "simecId": 230,
+    "simecNombre": "Bajos del Norte"
+  },
+  "ANP00907160": {
+    "simecId": 45,
+    "simecNombre": "Balaan Kaax"
+  },
+  "ANP00907202": {
+    "simecId": 215,
+    "simecNombre": "Balam Kin"
+  },
+  "ANP00901201": {
+    "simecId": 216,
+    "simecNombre": "Balam Kú"
+  },
+  "ANP00107177": {
+    "simecId": 131,
+    "simecNombre": "Balandra"
+  },
+  "ANP00901126": {
+    "simecId": 53,
+    "simecNombre": "Banco Chinchorro"
+  },
+  "ANP00808206": {
+    "simecId": 220,
+    "simecNombre": "Barra de la Cruz - Playa Grande"
+  },
+  "ANP00601149": {
+    "simecId": 9,
+    "simecNombre": "Barranca de Metztitlán"
+  },
+  "ANP00503033": {
+    "simecId": 3,
+    "simecNombre": "Barranca del Cupatitzio"
+  },
+  "ANP00207038": {
+    "simecId": 193,
+    "simecNombre": "Bavispe"
+  },
+  "ANP00803023": {
+    "simecId": 127,
+    "simecNombre": "Benito Juárez"
+  },
+  "ANP00804105": {
+    "simecId": 126,
+    "simecNombre": "Bonampak"
+  },
+  "ANP00807167": {
+    "simecId": 125,
+    "simecNombre": "Boquerón de Tonalá"
+  },
+  "ANP00603041": {
+    "simecId": 6,
+    "simecNombre": "Bosencheve"
+  },
+  "ANP00506046": {
+    "simecId": 13,
+    "simecNombre": "CADNR 001 Pabellón"
+  },
+  "ANP00406047": {
+    "simecId": 152,
+    "simecNombre": "CADNR 004 Don Martín"
+  },
+  "ANP00406048": {
+    "simecId": 173,
+    "simecNombre": "CADNR 026 Bajo Río San Juan"
+  },
+  "ANP05306049": {
+    "simecId": 4,
+    "simecNombre": "CADNR 043 Estado de Nayarit"
+  },
+  "ANP00103124": {
+    "simecId": 111,
+    "simecNombre": "Cabo Pulmo"
+  },
+  "ANP00107055": {
+    "simecId": 113,
+    "simecNombre": "Cabo San Lucas"
+  },
+  "ANP00901101": {
+    "simecId": 85,
+    "simecNombre": "Calakmul"
+  },
+  "ANP00307024": {
+    "simecId": 7,
+    "simecNombre": "Campo Verde"
+  },
+  "ANP00507217": {
+    "simecId": 225,
+    "simecNombre": "Canoas"
+  },
+  "ANP00407118": {
+    "simecId": 144,
+    "simecNombre": "Cañón de Santa Elena"
+  },
+  "ANP00703025": {
+    "simecId": 110,
+    "simecNombre": "Cañón del Río Blanco"
+  },
+  "ANP00803066": {
+    "simecId": 128,
+    "simecNombre": "Cañón del Sumidero"
+  },
+  "ANP00707166": {
+    "simecId": 160,
+    "simecNombre": "Cañón del Usumacinta"
+  },
+  "ANP00901181": {
+    "simecId": 191,
+    "simecNombre": "Caribe Mexicano"
+  },
+  "ANP00703210": {
+    "simecId": 229,
+    "simecNombre": "Carmen Serdán"
+  },
+  "ANP00807062": {
+    "simecId": 130,
+    "simecNombre": "Cascadas de Agua Azul"
+  },
+  "ANP00303067": {
+    "simecId": 8,
+    "simecNombre": "Cascada de Bassaseachic"
+  },
+  "ANP00907194": {
+    "simecId": 207,
+    "simecNombre": "Cenote Aerolito"
+  },
+  "ANP00503005": {
+    "simecId": 66,
+    "simecNombre": "Cerro de Garnica"
+  },
+  "ANP00603028": {
+    "simecId": 17,
+    "simecNombre": "Cerro de la Estrella"
+  },
+  "ANP00404103": {
+    "simecId": 137,
+    "simecNombre": "Cerro de la Silla"
+  },
+  "ANP00603019": {
+    "simecId": 16,
+    "simecNombre": "Cerro de las Campanas"
+  },
+  "ANP00307178": {
+    "simecId": 183,
+    "simecNombre": "Cerro Mohinora"
+  },
+  "ANP00501112": {
+    "simecId": 10,
+    "simecNombre": "Chamela-Cuixmala"
+  },
+  "ANP00807106": {
+    "simecId": 175,
+    "simecNombre": "Chan-Kin"
+  },
+  "ANP00907229": {
+    "simecId": 246,
+    "simecNombre": "Chunyaxché"
+  },
+  "ANP00607154": {
+    "simecId": 20,
+    "simecNombre": "Ciénegas del Lerma"
+  },
+  "ANP00703017": {
+    "simecId": 112,
+    "simecNombre": "Cofre de Perote o Nauhcampatépetl"
+  },
+  "ANP00101054": {
+    "simecId": 114,
+    "simecNombre": "Complejo Lagunar Ojo de Liebre"
+  },
+  "ANP00103052": {
+    "simecId": 115,
+    "simecNombre": "Constitución de 1857"
+  },
+  "ANP00607099": {
+    "simecId": 39,
+    "simecNombre": "Corredor Biológico Chichinautzin"
+  },
+  "ANP00903127": {
+    "simecId": 88,
+    "simecNombre": "Costa Occidental de Isla Mujeres, Punta Cancún y Punta Nizuc"
+  },
+  "ANP00308219": {
+    "simecId": 222,
+    "simecNombre": "Cotorra Serrana Occidental"
+  },
+  "ANP00407120": {
+    "simecId": 151,
+    "simecNombre": "Cuatrociénegas"
+  },
+  "ANP00303037": {
+    "simecId": 21,
+    "simecNombre": "Cumbres de Majalca"
+  },
+  "ANP00403144": {
+    "simecId": 153,
+    "simecNombre": "Cumbres de Monterrey"
+  },
+  "ANP00603011": {
+    "simecId": 58,
+    "simecNombre": "Cumbres del Ajusco"
+  },
+  "ANP00603001": {
+    "simecId": 63,
+    "simecNombre": "Desierto de los Leones"
+  },
+  "ANP00603044": {
+    "simecId": 62,
+    "simecNombre": "Desierto del Carmen o de Nixcongo"
+  },
+  "ANP00903097": {
+    "simecId": 89,
+    "simecNombre": "Dzibilchantún"
+  },
+  "ANP00603074": {
+    "simecId": 65,
+    "simecNombre": "El Chico"
+  },
+  "ANP00603075": {
+    "simecId": 67,
+    "simecNombre": "El Cimatario"
+  },
+  "ANP00603030": {
+    "simecId": 69,
+    "simecNombre": "El Histórico Coyoacán"
+  },
+  "ANP00507073": {
+    "simecId": 14,
+    "simecNombre": "El Jabalí"
+  },
+  "ANP00503042": {
+    "simecId": 36,
+    "simecNombre": "El Lago de Camécuaro"
+  },
+  "ANP00201111": {
+    "simecId": 24,
+    "simecNombre": "El Pinacate y Gran Desierto de Altar"
+  },
+  "ANP00403008": {
+    "simecId": 154,
+    "simecNombre": "El Potosí"
+  },
+  "ANP00403029": {
+    "simecId": 149,
+    "simecNombre": "El Sabinal"
+  },
+  "ANP00603016": {
+    "simecId": 70,
+    "simecNombre": "El Tepeyac"
+  },
+  "ANP00603015": {
+    "simecId": 71,
+    "simecNombre": "El Tepozteco"
+  },
+  "ANP00801102": {
+    "simecId": 166,
+    "simecNombre": "El Triunfo"
+  },
+  "ANP00603064": {
+    "simecId": 74,
+    "simecNombre": "El Veladero"
+  },
+  "ANP00101100": {
+    "simecId": 116,
+    "simecNombre": "El Vizcaíno"
+  },
+  "ANP00907227": {
+    "simecId": 242,
+    "simecNombre": "Felipe Carrillo Puerto"
+  },
+  "ANP00603012": {
+    "simecId": 75,
+    "simecNombre": "Fuentes Brotantes de Tlalpan"
+  },
+  "ANP00603053": {
+    "simecId": 76,
+    "simecNombre": "General Juan Álvarez"
+  },
+  "ANP00403010": {
+    "simecId": 156,
+    "simecNombre": "Gogorrón"
+  },
+  "ANP00603004": {
+    "simecId": 79,
+    "simecNombre": "Grutas de Cacahuamilpa"
+  },
+  "ANP00607188": {
+    "simecId": 205,
+    "simecNombre": "Hermenegildo Galeana"
+  },
+  "ANP00803134": {
+    "simecId": 134,
+    "simecNombre": "Huatulco"
+  },
+  "ANP00803197": {
+    "simecId": 213,
+    "simecNombre": "Huatulco II"
+  },
+  "ANP00807216": {
+    "simecId": 221,
+    "simecNombre": "Humedales de Montaña La Kisst y Maria Eugenia"
+  },
+  "ANP00503034": {
+    "simecId": 15,
+    "simecNombre": "Insurgente José María Morelos"
+  },
+  "ANP00603009": {
+    "simecId": 86,
+    "simecNombre": "Insurgente Miguel Hidalgo y Costilla"
+  },
+  "ANP00903131": {
+    "simecId": 90,
+    "simecNombre": "Isla Contoy"
+  },
+  "ANP00101158": {
+    "simecId": 124,
+    "simecNombre": "Isla Guadalupe"
+  },
+  "ANP00503065": {
+    "simecId": 19,
+    "simecNombre": "Isla Isabel"
+  },
+  "ANP00201153": {
+    "simecId": 25,
+    "simecNombre": "Isla San Pedro Mártir"
+  },
+  "ANP02107057": {
+    "simecId": 80,
+    "simecNombre": "Islas del Golfo de California"
+  },
+  "ANP00101179": {
+    "simecId": 189,
+    "simecNombre": "Islas del Pacífico de la Península de Baja California"
+  },
+  "ANP00508152": {
+    "simecId": 29,
+    "simecNombre": "Islas La Pajarera, Cocinas, Mamut, Colorada, San Pedro, San Agustín, San Andrés y Negrita, y los Islotes Los Anegados, Novillas, Mosca y Submarino"
+  },
+  "ANP00501147": {
+    "simecId": 23,
+    "simecNombre": "Islas Marías"
+  },
+  "ANP00503159": {
+    "simecId": 27,
+    "simecNombre": "Islas Marietas"
+  },
+  "ANP00603002": {
+    "simecId": 87,
+    "simecNombre": "Iztaccíhuatl-Popocatépetl"
+  },
+  "ANP00907189": {
+    "simecId": 206,
+    "simecNombre": "Jacinto Pat"
+  },
+  "ANP00907186": {
+    "simecId": 198,
+    "simecNombre": "Jaguar"
+  },
+  "ANP00301174": {
+    "simecId": 26,
+    "simecNombre": "Janos"
+  },
+  "ANP00207200": {
+    "simecId": 210,
+    "simecNombre": "Juan M. Banderas"
+  },
+  "ANP00706228": {
+    "simecId": 247,
+    "simecNombre": "Kowtahyolo"
+  },
+  "ANP00801122": {
+    "simecId": 163,
+    "simecNombre": "La Encrucijada"
+  },
+  "ANP00301059": {
+    "simecId": 28,
+    "simecNombre": "La Michilía"
+  },
+  "ANP00603031": {
+    "simecId": 101,
+    "simecNombre": "La montaña Malinche o Matlalcuéyatl"
+  },
+  "ANP00907176": {
+    "simecId": 32,
+    "simecNombre": "La porción norte y la franja costera oriental, terrestres y marinas de la Isla de Cozumel"
+  },
+  "ANP00507061": {
+    "simecId": 35,
+    "simecNombre": "La Primavera"
+  },
+  "ANP00801123": {
+    "simecId": 171,
+    "simecNombre": "La Sepultura"
+  },
+  "ANP00501218": {
+    "simecId": 226,
+    "simecNombre": "Sierra de Vallejo-Río Ameca"
+  },
+  "ANP00801108": {
+    "simecId": 159,
+    "simecNombre": "Lacan-Tun"
+  },
+  "ANP00606185": {
+    "simecId": 197,
+    "simecNombre": "Lago de Texcoco"
+  },
+  "ANP00606223": {
+    "simecId": 239,
+    "simecNombre": "Lago Tláhuac-Xico"
+  },
+  "ANP00707116": {
+    "simecId": 118,
+    "simecNombre": "Laguna de Términos"
+  },
+  "ANP00707156": {
+    "simecId": 122,
+    "simecNombre": "Laguna Madre y Delta del Río Bravo"
+  },
+  "ANP00803020": {
+    "simecId": 165,
+    "simecNombre": "Lagunas de Chacahua"
+  },
+  "ANP00803051": {
+    "simecId": 167,
+    "simecNombre": "Lagunas de Montebello"
+  },
+  "ANP00603013": {
+    "simecId": 98,
+    "simecNombre": "Lagunas de Zempoala"
+  },
+  "ANP00506098": {
+    "simecId": 38,
+    "simecNombre": "Las Huertas"
+  },
+  "ANP00603027": {
+    "simecId": 99,
+    "simecNombre": "Lomas de Padierna"
+  },
+  "ANP00103190": {
+    "simecId": 203,
+    "simecNombre": "Loreto II"
+  },
+  "ANP00603007": {
+    "simecId": 100,
+    "simecNombre": "Los Mármoles"
+  },
+  "ANP00403039": {
+    "simecId": 150,
+    "simecNombre": "Los Novillos"
+  },
+  "ANP00901141": {
+    "simecId": 91,
+    "simecNombre": "Los Petenes"
+  },
+  "ANP00603026": {
+    "simecId": 102,
+    "simecNombre": "Los Remedios"
+  },
+  "ANP00701138": {
+    "simecId": 138,
+    "simecNombre": "Los Tuxtlas"
+  },
+  "ANP00407119": {
+    "simecId": 158,
+    "simecNombre": "Maderas del Carmen"
+  },
+  "ANP00907165": {
+    "simecId": 95,
+    "simecNombre": "Manglares de Nichupté"
+  },
+  "ANP00907222": {
+    "simecId": 233,
+    "simecNombre": "Manglares de Puerto Morelos"
+  },
+  "ANP00401060": {
+    "simecId": 139,
+    "simecNombre": "Mapimí"
+  },
+  "ANP00601143": {
+    "simecId": 40,
+    "simecNombre": "Mariposa Monarca"
+  },
+  "ANP00501175": {
+    "simecId": 77,
+    "simecNombre": "Marismas Nacionales Nayarit"
+  },
+  "ANP00307172": {
+    "simecId": 33,
+    "simecNombre": "Médanos de Samalayuca"
+  },
+  "ANP00207145": {
+    "simecId": 5,
+    "simecNombre": "Meseta de Cacaxtla"
+  },
+  "ANP00807137": {
+    "simecId": 140,
+    "simecNombre": "Metzabok"
+  },
+  "ANP00603021": {
+    "simecId": 103,
+    "simecNombre": "Molino de Flores Netzahualcóyotl"
+  },
+  "ANP00801056": {
+    "simecId": 172,
+    "simecNombre": "Montes Azules"
+  },
+  "ANP00807136": {
+    "simecId": 68,
+    "simecNombre": "Nahá"
+  },
+  "ANP00607003": {
+    "simecId": 104,
+    "simecNombre": "Nevado de Toluca"
+  },
+  "ANP00103191": {
+    "simecId": 208,
+    "simecNombre": "Nopoló"
+  },
+  "ANP00903207": {
+    "simecId": 234,
+    "simecNombre": "Nuevo Uxmal"
+  },
+  "ANP00407168": {
+    "simecId": 146,
+    "simecNombre": "Ocampo"
+  },
+  "ANP00907151": {
+    "simecId": 92,
+    "simecNombre": "Otoch Maax Yetel Kooh"
+  },
+  "ANP85101182": {
+    "simecId": 190,
+    "simecNombre": "Pacífico Mexicano Profundo"
+  },
+  "ANP00803071": {
+    "simecId": 133,
+    "simecNombre": "Palenque"
+  },
+  "ANP00701104": {
+    "simecId": 145,
+    "simecNombre": "Pantanos de Centla"
+  },
+  "ANP00307035": {
+    "simecId": 43,
+    "simecNombre": "Papigochic"
+  },
+  "ANP00606187": {
+    "simecId": 200,
+    "simecNombre": "Peña Colorada"
+  },
+  "ANP00703014": {
+    "simecId": 106,
+    "simecNombre": "Pico de Orizaba"
+  },
+  "ANP00507040": {
+    "simecId": 78,
+    "simecNombre": "Pico de Tancítaro"
+  },
+  "ANP00808215": {
+    "simecId": 228,
+    "simecNombre": "Playa Cahuitán"
+  },
+  "ANP00208085": {
+    "simecId": 11,
+    "simecNombre": "Playa Ceuta"
+  },
+  "ANP00808084": {
+    "simecId": 164,
+    "simecNombre": "Playa Chacahua"
+  },
+  "ANP00908211": {
+    "simecId": 236,
+    "simecNombre": "Playa Chenkan"
+  },
+  "ANP00508093": {
+    "simecId": 199,
+    "simecNombre": "Playa Colola"
+  },
+  "ANP00508083": {
+    "simecId": 46,
+    "simecNombre": "Playa Cuitzmala"
+  },
+  "ANP00907195": {
+    "simecId": 212,
+    "simecNombre": "Playa Delfines"
+  },
+  "ANP00508090": {
+    "simecId": 51,
+    "simecNombre": "Playa El Tecuán"
+  },
+  "ANP00208204": {
+    "simecId": 219,
+    "simecNombre": "Playa El Verde Camacho"
+  },
+  "ANP00808095": {
+    "simecId": 176,
+    "simecNombre": "Playa Escobilla"
+  },
+  "ANP00208089": {
+    "simecId": 12,
+    "simecNombre": "Playa Huizache Caimanero"
+  },
+  "ANP00708205": {
+    "simecId": 218,
+    "simecNombre": "Playa Lechuguillas"
+  },
+  "ANP00508092": {
+    "simecId": 47,
+    "simecNombre": "Playa Maruata"
+  },
+  "ANP00508082": {
+    "simecId": 52,
+    "simecNombre": "Playa Mexiquillo"
+  },
+  "ANP00508091": {
+    "simecId": 49,
+    "simecNombre": "Playa Mismaloya"
+  },
+  "ANP00808208": {
+    "simecId": 224,
+    "simecNombre": "Playa Morro Ayuta"
+  },
+  "ANP00508081": {
+    "simecId": 72,
+    "simecNombre": "Playa Piedra de Tlacoyunque"
+  },
+  "ANP00508213": {
+    "simecId": 232,
+    "simecNombre": "Playa Platanitos"
+  },
+  "ANP00808094": {
+    "simecId": 162,
+    "simecNombre": "Playa Puerto Arista"
+  },
+  "ANP00708080": {
+    "simecId": 143,
+    "simecNombre": "Playa Rancho Nuevo"
+  },
+  "ANP00908087": {
+    "simecId": 60,
+    "simecNombre": "Playa Ría Lagartos"
+  },
+  "ANP00508079": {
+    "simecId": 55,
+    "simecNombre": "Playa Teopa"
+  },
+  "ANP00808086": {
+    "simecId": 34,
+    "simecNombre": "Playa Tierra Colorada"
+  },
+  "ANP00908088": {
+    "simecId": 93,
+    "simecNombre": "Playas de Isla Contoy"
+  },
+  "ANP00708209": {
+    "simecId": 235,
+    "simecNombre": "Playas del Totonacapan"
+  },
+  "ANP00503050": {
+    "simecId": 56,
+    "simecNombre": "Rayón"
+  },
+  "ANP00103183": {
+    "simecId": 82,
+    "simecNombre": "Revillagigedo"
+  },
+  "ANP00901148": {
+    "simecId": 54,
+    "simecNombre": "Ría Celestún"
+  },
+  "ANP00901139": {
+    "simecId": 57,
+    "simecNombre": "Ría Lagartos"
+  },
+  "ANP00803199": {
+    "simecId": 214,
+    "simecNombre": "Ricardo Flores Magón"
+  },
+  "ANP00404173": {
+    "simecId": 155,
+    "simecNombre": "Río Bravo del Norte"
+  },
+  "ANP00306225": {
+    "simecId": 227,
+    "simecNombre": "Ríos y Montañas de la Comarca Lagunera"
+  },
+  "ANP00603036": {
+    "simecId": 105,
+    "simecNombre": "Sacromonte"
+  },
+  "ANP00907198": {
+    "simecId": 211,
+    "simecNombre": "San Buenaventura"
+  },
+  "ANP00103192": {
+    "simecId": 209,
+    "simecNombre": "San Quintín"
+  },
+  "ANP00801077": {
+    "simecId": 174,
+    "simecNombre": "Selva El Ocote"
+  },
+  "ANP00407221": {
+    "simecId": 223,
+    "simecNombre": "Semidesierto Zacatecano"
+  },
+  "ANP00901078": {
+    "simecId": 97,
+    "simecNombre": "Sian Kaan"
+  },
+  "ANP00207125": {
+    "simecId": 22,
+    "simecNombre": "Sierra de Álamos-Río Cuchujaqui"
+  },
+  "ANP00407068": {
+    "simecId": 157,
+    "simecNombre": "Sierra de Álvarez"
+  },
+  "ANP00601142": {
+    "simecId": 107,
+    "simecNombre": "Sierra de Huautla"
+  },
+  "ANP00501096": {
+    "simecId": 59,
+    "simecNombre": "Sierra de Manantlán"
+  },
+  "ANP00303146": {
+    "simecId": 48,
+    "simecNombre": "Sierra de Órganos"
+  },
+  "ANP00507076": {
+    "simecId": 64,
+    "simecNombre": "Sierra de Quila"
+  },
+  "ANP00407184": {
+    "simecId": 196,
+    "simecNombre": "Sierra de San Miguelito"
+  },
+  "ANP00103045": {
+    "simecId": 119,
+    "simecNombre": "Sierra de San Pedro Mártir"
+  },
+  "ANP00701180": {
+    "simecId": 192,
+    "simecNombre": "Sierra de Tamaulipas"
+  },
+  "ANP00401113": {
+    "simecId": 147,
+    "simecNombre": "Sierra del Abra Tanchipa"
+  },
+  "ANP00601130": {
+    "simecId": 108,
+    "simecNombre": "Sierra Gorda"
+  },
+  "ANP00601161": {
+    "simecId": 109,
+    "simecNombre": "Sierra Gorda de Guanajuato"
+  },
+  "ANP00101114": {
+    "simecId": 120,
+    "simecNombre": "Sierra la Laguna"
+  },
+  "ANP00407072": {
+    "simecId": 148,
+    "simecNombre": "Sierra La Mojonera"
+  },
+  "ANP00601220": {
+    "simecId": 240,
+    "simecNombre": "Sierra Tecuani"
+  },
+  "ANP00707169": {
+    "simecId": 132,
+    "simecNombre": "Sistema Arrecifal Lobos -Tuxpan"
+  },
+  "ANP00703109": {
+    "simecId": 135,
+    "simecNombre": "Sistema Arrecifal Veracruzano"
+  },
+  "ANP00803226": {
+    "simecId": 241,
+    "simecNombre": "Tangolunda"
+  },
+  "ANP00601135": {
+    "simecId": 123,
+    "simecNombre": "Tehuacán-Cuicatlán"
+  },
+  "ANP00901170": {
+    "simecId": 96,
+    "simecNombre": "Tiburón Ballena"
+  },
+  "ANP00706224": {
+    "simecId": 237,
+    "simecNombre": "Tlachinoltepetl"
+  },
+  "ANP00603070": {
+    "simecId": 142,
+    "simecNombre": "Tula"
+  },
+  "ANP00903069": {
+    "simecId": 81,
+    "simecNombre": "Tulum"
+  },
+  "ANP00307018": {
+    "simecId": 50,
+    "simecNombre": "Tutuaca"
+  },
+  "ANP00907121": {
+    "simecId": 94,
+    "simecNombre": "Uaymil"
+  },
+  "ANP00107063": {
+    "simecId": 121,
+    "simecNombre": "Valle de los Cirios"
+  },
+  "ANP00108171": {
+    "simecId": 136,
+    "simecNombre": "Ventilas Hidrotermales de La Cuenca de Guaymas y de La Dorsal del Pacífico Oriental"
+  },
+  "ANP00603193": {
+    "simecId": 201,
+    "simecNombre": "Vicente Guerrero"
+  },
+  "ANP00806232": {
+    "simecId": 252,
+    "simecNombre": "Zona Protectora Forestal Vedada los terrenos forestales de Villa Allende"
+  },
+  "ANP00503006": {
+    "simecId": 42,
+    "simecNombre": "Volcán Nevado de Colima"
+  },
+  "ANP00801155": {
+    "simecId": 129,
+    "simecNombre": "Volcán Tacaná"
+  },
+  "ANP00701203": {
+    "simecId": 217,
+    "simecNombre": "Wanha’"
+  },
+  "ANP00603022": {
+    "simecId": 161,
+    "simecNombre": "Xicoténcatl"
+  },
+  "ANP00804140": {
+    "simecId": 170,
+    "simecNombre": "Yagul"
+  },
+  "ANP00804107": {
+    "simecId": 169,
+    "simecNombre": "Yaxchilán"
+  },
+  "ANP00907115": {
+    "simecId": 44,
+    "simecNombre": "Yum Balam"
+  },
+  "ANP00806058": {
+    "simecId": 168,
+    "simecNombre": "Zona de Protección Forestal en los terrenos que se encuentran en los municipios de La Concordia, Ángel Albino Corzo, Villa Flores y Jiquipilas, Chiapas"
+  },
+  "ANP00606043": {
+    "simecId": 41,
+    "simecNombre": "Zona Protectora Forestal los terrenos constitutivos de las cuencas de los ríos Valle de Bravo, Malacatepec, Tilostoc y Temascaltepec"
+  },
+  "ANP00706032": {
+    "simecId": 117,
+    "simecNombre": "Zona Protectora Forestal Vedada Cuenca Hidrográfica del Río Necaxa"
+  },
+  "ANP00501164": {
+    "simecId": 73,
+    "simecNombre": "Zicuirán - Infiernillo"
+  },
+  "ANP00101163": {
+    "simecId": 1,
+    "simecNombre": "Zona Marina Bahía de los Angeles, Canales de Ballenas y de Salsipuedes"
+  },
+  "ANP00503214": {
+    "simecId": 238,
+    "simecNombre": "Zona Marina de la Isla Isabel"
+  },
+  "ANP00103162": {
+    "simecId": 141,
+    "simecNombre": "Zona Marina del Archipiélago de Espíritu Santo"
+  },
+  "ANP00103157": {
+    "simecId": 18,
+    "simecNombre": "Zona Marina del Archipiélago de San Lorenzo"
+  }
+}
